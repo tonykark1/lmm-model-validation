@@ -1,0 +1,15 @@
+Package: rateslmm
+Type: Package
+Title: Multi-Curve Bootstrap, LIBOR Market Model and Hull-White Pricing
+Version: 0.1.0
+Authors@R: person("First", "Last", role = c("aut", "cre"), email = "first.last@example.com")
+Description: OIS and projection-curve bootstrapping, a LIBOR/forward market model
+    Monte Carlo engine with Rebonato swaption approximation, Hull-White one-factor
+    calibration, Bermudan swaptions by least-squares Monte Carlo, and risk tools,
+    with a validation suite.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.2)
+Imports: stats, utils
+Suggests: testthat (>= 3.0.0), yaml
+Config/testthat/edition: 2

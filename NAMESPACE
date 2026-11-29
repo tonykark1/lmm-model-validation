@@ -1,0 +1,3 @@
+exportPattern("^[^.]")
+importFrom(stats, optim, pnorm, dnorm, rnorm, uniroot, qnorm, median)
+importFrom(utils, read.csv, tail, head)
