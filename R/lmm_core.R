@@ -1,195 +1,251 @@
-#' Libor Market Model (LMM) core: correlation, simulation, MC pricers
+#' LIBOR / forward market model (LMM): tenor structure, factors, simulation
 #'
-#' Implements:
-#'  - build_correlation: exponential-decay correlation on tenor grid
-#'  - lmm_simulate: Euler log scheme with frozen-drifts approximation under spot measure
-#'  - price_caplet_mc, price_swaption_mc (European) using simulated paths
+#' Tenor structure: forward i (i = 1..N) accrues over [T_fix[i], T_pay[i]]
+#' with accrual delta[i], fixes at T_fix[i] and pays at T_pay[i]. Periods
+#' are contiguous: T_pay[i] = T_fix[i + 1]. Times are in years from the
+#' valuation date.
 #'
-#' Inputs are based on a projection curve to get initial forwards and accruals.
+#' Dynamics (lognormal): dL_i / L_i = mu_i dt + sigma_i(t) dW_i, with
+#' d<W_i, W_j> = rho_ij dt. With g_j = delta_j L_j / (1 + delta_j L_j):
+#'   terminal measure (numeraire P(t, T_N)):
+#'     mu_i = - sigma_i * sum_{j > i}            rho_ij sigma_j g_j
+#'   spot measure (discretely rolled bank account):
+#'     mu_i = + sigma_i * sum_{j alive, j <= i}  rho_ij sigma_j g_j
 #'
+#' Discounting is single-curve: zero-coupon bonds are implied by the
+#' simulated forwards, and `P0_fix1` is the deterministic discount factor
+#' from time 0 to the first fixing.
+#' @name lmm
+NULL
+
+#' Exponential-decay correlation rho_ij = exp(-beta |t_i - t_j|)
 #' @export
-build_correlation <- function(times, beta=0.1) {
-  n <- length(times)
-  R <- matrix(0, n, n)
-  for (i in 1:n) for (j in 1:n) R[i,j] <- exp(-beta * abs(times[i] - times[j]))
-  R
+build_correlation <- function(times, beta = 0.1) {
+  exp(-beta * abs(outer(times, times, "-")))
 }
 
-#' Cholesky (with jitter if needed)
+#' Factor loadings for a correlation matrix
+#'
+#' Eigen-decomposition, truncated to `n_factors`, with rows rescaled to unit
+#' length so the reduced correlation still has a unit diagonal (Rebonato).
+#' @return list(B = N x k loadings, rho = B B')
+#' @export
+lmm_factor_loadings <- function(rho, n_factors = NULL) {
+  ev <- eigen((rho + t(rho)) / 2, symmetric = TRUE)
+  k <- if (is.null(n_factors)) nrow(rho) else min(as.integer(n_factors), nrow(rho))
+  B <- ev$vectors[, seq_len(k), drop = FALSE] %*% diag(sqrt(pmax(ev$values[seq_len(k)], 0)), k)
+  B <- B / sqrt(rowSums(B^2))
+  list(B = B, rho = B %*% t(B))
+}
+
+#' Cholesky with jitter (kept for callers that need it)
+#' @export
 chol_psd <- function(R) {
   eps <- 1e-12
-  for (k in 1:5) {
-    ok <- TRUE
-    out <- try(chol(R + diag(eps, nrow(R))), silent=TRUE)
+  for (k in 1:6) {
+    out <- try(chol(R + diag(eps, nrow(R))), silent = TRUE)
     if (!inherits(out, "try-error")) return(out)
     eps <- eps * 10
   }
-  stop("Cholesky failed; correlation not SPD")
+  stop("Cholesky failed; correlation not positive semi-definite")
 }
 
-#' Build tenor grid from a projection curve's forward table
-#' Expect columns: start, end, alpha, F
+#' Tenor structure from a projection curve's forward table
+#'
+#' @param proj_forwards data.frame with start, end, F (from projection_curve_bootstrap)
+#' @param valuation_date Date
+#' @param dcc day count for the time axis
+#' @param accrual_dcc day count for accruals
+#' @return list(T_fix, T_pay, deltas, F0, starts, ends, T = T_fix)
 #' @export
-tenor_from_projection <- function(proj_forwards, valuation_date, dcc="ACT/365F") {
+tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F", accrual_dcc = "ACT/360") {
   starts <- as.Date(proj_forwards$start); ends <- as.Date(proj_forwards$end)
-  n <- length(ends)
-  # time to reset (T_i) in years from valuation_date
-  T <- sapply(ends, function(d) day_count_fraction(valuation_date, d, dcc))
-  deltas <- as.numeric(sapply(1:n, function(i) day_count_fraction(starts[i], ends[i], "ACT/360")))
-  F0 <- as.numeric(proj_forwards$F)
-  list(T=T, deltas=deltas, F0=F0, starts=starts, ends=ends)
+  yf <- function(d) vapply(d, function(x) day_count_fraction(valuation_date, x, dcc), numeric(1))
+  deltas <- vapply(seq_along(starts), function(i) day_count_fraction(starts[i], ends[i], accrual_dcc), numeric(1))
+  T_fix <- yf(starts)
+  list(T_fix = T_fix, T_pay = yf(ends), deltas = deltas, F0 = as.numeric(proj_forwards$F),
+       starts = starts, ends = ends, T = T_fix)
 }
 
-#' LMM simulation
-#' @param F0 initial forwards (length n)
-#' @param deltas accrual year fractions for each forward (length n)
-#' @param T reset times for each forward (years) (length n)
-#' @param vol vector of instantaneous vols per forward (constant in time) length n
-#' @param beta correlation-decay parameter (builds correlation on reset times)
-#' @param n_paths number of Monte Carlo paths
-#' @param n_steps_per_period time steps per accrual period
-#' @return list with paths: array [n_paths, n] of forward rates at their reset times
+# instantaneous vols for all forwards at time t
+.lmm_vol_at <- function(vol, t, N) {
+  v <- if (is.function(vol)) vol(t) else vol
+  if (length(v) != N) stop("vol must have one entry per forward")
+  as.numeric(v)
+}
+
+#' Simulate the LMM
+#'
+#' @param F0 initial forwards; deltas accruals; T_fix fixing times; T_pay payment times
+#' @param vol numeric vector (constant vol per forward) or function(t) returning
+#'   the vector of instantaneous vols at time t
+#' @param rho correlation matrix; if NULL, built from `beta` on T_fix
+#' @param n_factors number of factors (NULL = full rank)
+#' @param n_paths number of paths (even if antithetic)
+#' @param steps_per_period time steps between consecutive fixing dates
+#' @param measure "terminal" or "spot"
+#' @param scheme "pc" (predictor-corrector drift) or "euler"
+#' @param antithetic use antithetic normals
+#' @param P0_fix1 discount factor from 0 to the first fixing
+#' @param keep_snapshots keep the full forward vector at every fixing date
+#'   (needed for swaptions, Bermudans and martingale tests)
+#' @param seed optional RNG seed
+#' @return list with fixings (paths x N, L_i(T_fix_i)), numeraire (paths x N,
+#'   numeraire at each T_fix), numeraire_end (at T_pay[N]), N0, snapshots,
+#'   P0_pay (model bond prices at T_pay), and the inputs
 #' @export
-lmm_simulate <- function(F0, deltas, T, vol, beta=0.1, n_paths=2000L, n_steps_per_period=8L) {
-  n <- length(F0)
-  # time grid from t=0 to max(T)
-  Tmax <- max(T)
-  # number of steps: sum over periods * n_steps_per_period approximated
-  dt_global <- min(diff(sort(unique(c(0, T))))) / n_steps_per_period
-  n_steps <- max(1L, as.integer(ceiling(Tmax / dt_global)))
-  times <- seq(0, by=dt_global, length.out=n_steps+1)
-  # correlation and Cholesky
-  R <- build_correlation(T, beta=beta)
-  C <- chol_psd(R)
-  # allocate
-  F <- matrix(rep(F0, each=n_paths), nrow=n_paths)  # current forward vector per path
-  out <- matrix(NA_real_, nrow=n_paths, ncol=n)     # store L_i at its reset time
-  cur_time <- 0.0
-  for (k in 2:length(times)) {
-    t_prev <- times[k-1]; t_cur <- times[k]; dt <- t_cur - t_prev
-    # determine which forwards are still alive (reset in future)
-    alive <- which(T > t_prev + 1e-12)
-    if (length(alive) == 0) break
-    m <- length(alive)
-    # drifts (frozen drift approx)
-    mu <- rep(0.0, n_paths * m)
-    dim(mu) <- c(n_paths, m)
-    # compute drift coefficients per path using current F (vectorized)
-    # mu_i = sum_{j>=i} rho_ij * sigma_i * sigma_j * delta_j * L_j / (1 + delta_j L_j)
-    sigma <- vol[alive]
-    for (ii in 1:m) {
-      i_idx <- alive[ii]
-      # contributions from j >= i
-      j_idx <- alive[alive >= i_idx]
-      # map to local positions
-      j_loc <- match(j_idx, alive)
-      # correlation slice
-      rho_i <- R[i_idx, j_idx]
-      # pull L_j for all paths
-      Lj <- F[, j_idx, drop=FALSE]
-      denom <- 1 + t(matrix(deltas[j_idx], nrow=1, ncol=length(j_idx))) * Lj
-      # sum over j
-      # for efficiency, do a weighted sum path-wise
-      contrib <- 0.0
-      for (kk in 1:length(j_idx)) {
-        contrib <- contrib + rho_i[kk] * sigma[ii] * vol[j_idx[kk]] * deltas[j_idx[kk]] * (Lj[, kk] / denom[, kk])
-      }
-      mu[, ii] <- contrib
-    }
-    # Generate correlated normals for m factors
-    Z <- matrix(rnorm(n_paths * m), nrow=n_paths) %*% t(C[alive, alive, drop=FALSE])
-    # Euler log step for alive forwards
-    for (ii in 1:m) {
-      idx <- alive[ii]
-      # vectorized update
-      F[, idx] <- F[, idx] * exp( (mu[, ii] - 0.5 * vol[idx]^2) * dt + vol[idx] * sqrt(dt) * Z[, ii] )
-    }
-    # If some forwards just reset at t_cur, record
-    just_reset <- which(abs(T - t_cur) < 1e-10)
-    if (length(just_reset) > 0) {
-      out[, just_reset] <- F[, just_reset, drop=FALSE]
-    }
-    cur_time <- t_cur
+lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho = NULL, beta = 0.1,
+                         n_factors = NULL, n_paths = 10000L, steps_per_period = 4L,
+                         measure = c("terminal", "spot"), scheme = c("pc", "euler"),
+                         antithetic = FALSE, P0_fix1 = 1, keep_snapshots = TRUE, seed = NULL) {
+  measure <- match.arg(measure); scheme <- match.arg(scheme)
+  N <- length(F0)
+  stopifnot(length(deltas) == N, length(T_fix) == N)
+  if (is.na(T_pay[N])) T_pay[N] <- T_fix[N] + deltas[N]
+  if (any(diff(T_fix) <= 0)) stop("T_fix must be strictly increasing")
+  if (N > 1 && max(abs(T_pay[-N] - T_fix[-1])) > 1e-8) stop("periods must be contiguous: T_pay[i] == T_fix[i+1]")
+  if (!is.null(seed)) set.seed(seed)
+  n_paths <- as.integer(n_paths)
+  if (antithetic && n_paths %% 2L) n_paths <- n_paths + 1L
+
+  if (is.null(rho)) rho <- build_correlation(T_fix, beta)
+  fl <- lmm_factor_loadings(rho, n_factors)
+  B <- fl$B; rho_eff <- fl$rho; k <- ncol(B)
+  # drift masks: U[j, i] = rho_ij for the j that enter mu_i
+  U <- if (measure == "terminal") rho_eff * upper.tri(rho_eff) else rho_eff * lower.tri(rho_eff, diag = TRUE)
+  U <- t(U)  # now U[j, i]: row j contributes to column i
+  sgn <- if (measure == "terminal") -1 else 1
+
+  # time grid: every fixing date is a grid point
+  knots <- sort(unique(c(0, T_fix[T_fix > 0])))
+  grid <- 0
+  for (m in seq_len(length(knots) - 1L)) {
+    grid <- c(grid, seq(knots[m], knots[m + 1L], length.out = steps_per_period + 1L)[-1])
   }
-  list(paths_at_reset=out, F0=F0, deltas=deltas, T=T)
-}
 
-#' Price a caplet on forward i (pay at T_{i+1}): delta_i * max(L_i(T_i) - K, 0) discounted with OIS
-#' @export
-price_caplet_mc <- function(sim, i, K, discount_curve, pay_date) {
-  L_Ti <- sim$paths_at_reset[, i]
-  payoff <- sim$deltas[i] * pmax(L_Ti - K, 0.0)
-  DF0 <- discount_curve$interpolate(pay_date)
-  DF0 * mean(payoff)
-}
+  L <- matrix(rep(F0, each = n_paths), nrow = n_paths)
+  fixings <- matrix(NA_real_, n_paths, N)
+  snaps <- if (keep_snapshots) vector("list", N) else NULL
+  dmat <- matrix(deltas, n_paths, N, byrow = TRUE)
 
-#' European payer swaption MC (exercise at expiry index i0 on swap [i0..jN])
-#' @export
-price_swaption_mc <- function(sim, i0, jN, K, discount_curve, pay_dates, alphas) {
-  L_slice <- sim$paths_at_reset[, i0:jN, drop=FALSE]
-  # compute swap rate at expiry using simulated forwards
-  # S = (sum_{k=i0..jN} alpha_k P(0,t_{k+1}) L_k(T_{k})) / A , with A = sum alpha_k P(0, t_{k+1})
-  DF <- sapply(pay_dates[i0:jN], discount_curve$interpolate)
-  A <- sum(alphas[i0:jN] * DF)
-  numer <- rowSums(t(alphas[i0:jN] * DF) * L_slice)
-  S_T0 <- numer / A
-  payoff <- A * pmax(S_T0 - K, 0.0)
-  mean(payoff)
-}
+  drift <- function(Lm, sig, alive) {
+    G <- dmat * Lm / (1 + dmat * Lm)
+    H <- sweep(G, 2, sig * alive, `*`)       # dead forwards contribute nothing
+    sgn * sweep(H %*% U, 2, sig, `*`)
+  }
 
-
-#' LMM simulation that records full forward vector at each reset time T_i
-#' @export
-lmm_simulate_snapshots <- function(F0, deltas, T, vol, beta=0.1, n_paths=2000L, n_steps_per_period=8L) {
-  n <- length(F0)
-  Tmax <- max(T)
-  dt_global <- min(diff(sort(unique(c(0, T))))) / n_steps_per_period
-  n_steps <- max(1L, as.integer(ceiling(Tmax / dt_global)))
-  times <- seq(0, by=dt_global, length.out=n_steps+1)
-  R <- build_correlation(T, beta=beta)
-  C <- chol_psd(R)
-  F <- matrix(rep(F0, each=n_paths), nrow=n_paths)
-  # snapshots: array [n_paths, n_forwards, n_resets]
-  snaps <- array(NA_real_, dim=c(n_paths, n, n))
-  next_reset_idx <- 1L
-  for (k in 2:length(times)) {
-    t_prev <- times[k-1]; t_cur <- times[k]; dt <- t_cur - t_prev
-    alive <- which(T > t_prev + 1e-12)
-    if (length(alive) == 0) break
-    m <- length(alive)
-    # drift
-    sigma <- vol[alive]
-    # compute mu for each alive index (frozen drift)
-    mu <- matrix(0.0, nrow=n_paths, ncol=m)
-    for (ii in 1:m) {
-      i_idx <- alive[ii]
-      j_idx <- alive[alive >= i_idx]
-      Lj <- F[, j_idx, drop=FALSE]
-      denom <- 1 + t(matrix(deltas[j_idx], nrow=1, ncol=length(j_idx))) * Lj
-      contrib <- 0.0
-      for (kk in 1:length(j_idx)) {
-        contrib <- contrib + R[i_idx, j_idx[kk]] * vol[i_idx] * vol[j_idx[kk]] * deltas[j_idx[kk]] * (Lj[, kk] / denom[, kk])
-      }
-      mu[, ii] <- contrib
-    }
-    # correlated shocks
-    Z_unc <- matrix(rnorm(n_paths * m), nrow=n_paths)
-    Z <- Z_unc %*% t(C[alive, alive, drop=FALSE])
-    # update
-    for (ii in 1:m) {
-      idx <- alive[ii]
-      F[, idx] <- F[, idx] * exp( (mu[, ii] - 0.5 * vol[idx]^2) * dt + vol[idx] * sqrt(dt) * Z[, ii] )
-    }
-    # record snapshot exactly at reset times
-    just_reset <- which(abs(T - t_cur) < 1e-10)
-    if (length(just_reset) > 0) {
-      for (jj in just_reset) {
-        snaps[, jj, next_reset_idx] <- F[, jj]
-      }
-      # also store entire vector at this time for all forwards
-      snaps[, , next_reset_idx] <- F
-      next_reset_idx <- next_reset_idx + 1L
+  record <- function(i_fix) {
+    for (i in i_fix) {
+      fixings[, i] <<- L[, i]
+      if (keep_snapshots) snaps[[i]] <<- L
     }
   }
-  list(snapshots=snaps, F0=F0, deltas=deltas, T=T)
+  record(which(T_fix <= 0))
+
+  for (s in seq_len(length(grid) - 1L)) {
+    t0 <- grid[s]; t1 <- grid[s + 1L]; dt <- t1 - t0
+    alive <- as.numeric(T_fix > t0 + 1e-12)
+    if (!any(alive > 0)) break
+    sig <- .lmm_vol_at(vol, 0.5 * (t0 + t1), N) * alive
+    Z <- if (antithetic) {
+      h <- matrix(stats::rnorm(n_paths / 2 * k), ncol = k); rbind(h, -h)
+    } else matrix(stats::rnorm(n_paths * k), ncol = k)
+    dW <- sqrt(dt) * (Z %*% t(B))
+    diff_term <- sweep(dW, 2, sig, `*`) - matrix(0.5 * sig^2 * dt, n_paths, N, byrow = TRUE)
+    mu0 <- drift(L, sig, alive)
+    if (scheme == "pc") {
+      L_pred <- L * exp(mu0 * dt + diff_term)
+      mu <- 0.5 * (mu0 + drift(L_pred, sig, alive))
+    } else mu <- mu0
+    upd <- exp(mu * dt + diff_term)
+    upd[, alive == 0] <- 1
+    L <- L * upd
+    record(which(abs(T_fix - t1) < 1e-10))
+  }
+
+  # numeraire at each fixing date
+  numeraire <- matrix(NA_real_, n_paths, N)
+  if (measure == "terminal") {
+    for (i in seq_len(N)) {
+      Li <- if (keep_snapshots) snaps[[i]] else NULL
+      if (is.null(Li)) stop("terminal measure needs keep_snapshots = TRUE for the numeraire")
+      idx <- i:N
+      numeraire[, i] <- 1 / apply(1 + sweep(Li[, idx, drop = FALSE], 2, deltas[idx], `*`), 1, prod)
+    }
+    numeraire_end <- rep(1, n_paths)
+    N0 <- P0_fix1 / prod(1 + deltas * F0)
+  } else {
+    numeraire[, 1] <- 1 / P0_fix1
+    if (N > 1) for (i in 2:N) numeraire[, i] <- numeraire[, i - 1L] * (1 + deltas[i - 1L] * fixings[, i - 1L])
+    numeraire_end <- numeraire[, N] * (1 + deltas[N] * fixings[, N])
+    N0 <- 1
+  }
+
+  list(fixings = fixings, numeraire = numeraire, numeraire_end = numeraire_end, N0 = N0,
+       snapshots = snaps, P0_pay = P0_fix1 / cumprod(1 + deltas * F0), P0_fix1 = P0_fix1,
+       F0 = F0, deltas = deltas, T_fix = T_fix, T_pay = T_pay, rho = rho_eff,
+       measure = measure, scheme = scheme, n_paths = n_paths, antithetic = antithetic)
+}
+
+# mean and standard error of deflated payoffs, scaled by N0
+.lmm_mc_estimate <- function(sim, deflated) {
+  n <- length(deflated)
+  if (isTRUE(sim$antithetic)) {
+    pairs <- 0.5 * (deflated[seq_len(n / 2)] + deflated[n / 2 + seq_len(n / 2)])
+    se <- stats::sd(pairs) / sqrt(length(pairs))
+  } else se <- stats::sd(deflated) / sqrt(n)
+  list(price = sim$N0 * mean(deflated), se = sim$N0 * se)
+}
+
+#' Caplet on forward i by Monte Carlo
+#'
+#' Payoff delta_i (L_i(T_fix_i) - K)^+ paid at T_pay_i. Its value at the
+#' fixing date is that payoff times P(T_fix_i, T_pay_i) = 1 / (1 + delta_i L_i).
+#' @return list(price, se)
+#' @export
+price_caplet_mc <- function(sim, i, K, call = TRUE) {
+  L <- sim$fixings[, i]; d <- sim$deltas[i]
+  pay <- d * if (call) pmax(L - K, 0) else pmax(K - L, 0)
+  .lmm_mc_estimate(sim, pay / (1 + d * L) / sim$numeraire[, i])
+}
+
+#' Black caplet price consistent with the model's initial curve
+#' @export
+price_caplet_black <- function(sim, i, K, vol_black, call = TRUE) {
+  sim$P0_pay[i] * sim$deltas[i] * black_price(sim$F0[i], K, vol_black, sim$T_fix[i], call)
+}
+
+# bond prices P(T_fix_a, T_pay_j), j = a..b, from a forward vector (paths x N)
+.lmm_bonds <- function(L, deltas, a, b) {
+  idx <- a:b
+  t(apply(1 + sweep(L[, idx, drop = FALSE], 2, deltas[idx], `*`), 1, function(x) 1 / cumprod(x)))
+}
+
+#' Time-0 forward swap rate and annuity on the model curve
+#'
+#' Swap over forwards a..b (start T_fix[a], end T_pay[b]); fixed coupons are
+#' paid at T_pay[fixed_idx] with accruals tau_fixed.
+#' @export
+lmm_swap_rate0 <- function(sim, a, b, fixed_idx = a:b, tau_fixed = sim$deltas[fixed_idx]) {
+  P_start <- if (a == 1) sim$P0_fix1 else sim$P0_pay[a - 1L]
+  A <- sum(tau_fixed * sim$P0_pay[fixed_idx])
+  list(S0 = (P_start - sim$P0_pay[b]) / A, A0 = A)
+}
+
+#' European swaption by Monte Carlo
+#'
+#' Expiry T_fix[a]; underlying swap over forwards a..b. At expiry every bond
+#' is computed from the forward vector at T_fix[a] (not from each forward's own
+#' fixing), and the payoff is deflated by the simulated numeraire.
+#' @return list(price, se)
+#' @export
+price_swaption_mc <- function(sim, a, b, K, fixed_idx = a:b, tau_fixed = sim$deltas[fixed_idx], payer = TRUE) {
+  if (is.null(sim$snapshots)) stop("swaption pricing needs keep_snapshots = TRUE")
+  stopifnot(all(fixed_idx >= a & fixed_idx <= b), max(fixed_idx) == b)
+  P <- .lmm_bonds(sim$snapshots[[a]], sim$deltas, a, b)
+  if (b == a) P <- matrix(P, ncol = 1)
+  A <- as.numeric(P[, fixed_idx - a + 1L, drop = FALSE] %*% tau_fixed)
+  float <- 1 - P[, ncol(P)]
+  val <- if (payer) pmax(float - K * A, 0) else pmax(K * A - float, 0)
+  .lmm_mc_estimate(sim, val / sim$numeraire[, a])
 }

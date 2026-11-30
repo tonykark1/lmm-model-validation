@@ -1,41 +1,33 @@
 context("Bermudan swaption LSM")
 
+berm_sim <- function() {
+  N <- 20L
+  T_fix <- 0.25 * seq_len(N)
+  lmm_simulate(F0 = rep(0.03, N), deltas = rep(0.25, N), T_fix = T_fix, T_pay = T_fix + 0.25,
+               vol = rep(0.2, N), beta = 0.1, n_paths = 20000L, steps_per_period = 2L,
+               antithetic = TRUE, P0_fix1 = exp(-0.03 * 0.25), seed = 42L)
+}
 
-test_that("Bermudan price decreases with higher strike and exceeds/equals European", {
-  set.seed(123)
-  val <- as.Date("2025-01-02")
-  ois <- data.frame(tenor=c("1Y","2Y","3Y","5Y","7Y","10Y"), rate=c(0.03,0.03,0.03,0.03,0.03,0.03))
-  disc <- ois_bootstrap(ois, val, fixed_leg_freq="1M", spot_lag=2L)
-  dep <- data.frame(tenor="3M", rate=0.03)
-  swp <- data.frame(tenor=c("2Y","3Y","5Y","7Y"), rate=c(0.031,0.031,0.031,0.031))
-  proj <- projection_curve_bootstrap(disc, valuation_date=val, float_freq="3M", deposits=dep, swaps=swp,
-                                     fixed_leg_freq="1Y", fixed_leg_dcc="30E/360", spot_lag=2L)
+test_that("Bermudan >= every co-terminal European and is monotone in strike", {
+  sim <- berm_sim()
+  b <- 20L; ex_idx <- seq(5L, 17L, by = 4L)     # annual exercise into the co-terminal swap
+  K <- lmm_swap_rate0(sim, 5L, b, lmm_fixed_leg(5L, b, sim$deltas, 4L)$idx,
+                      lmm_fixed_leg(5L, b, sim$deltas, 4L)$tau)$S0
+  berm <- price_bermudan_lsm(sim, ex_idx, b, K, m = 4L)
+  euro <- vapply(ex_idx, function(e) {
+    leg <- lmm_fixed_leg(e, b, sim$deltas, 4L)
+    price_swaption_mc(sim, e, b, K, leg$idx, leg$tau)$price
+  }, numeric(1))
+  expect_gt(berm$price, max(euro) - 2 * berm$se)
+  expect_lt(berm$price, sum(euro))               # crude upper bound
+  p <- vapply(K + c(-0.005, 0, 0.005), function(k) price_bermudan_lsm(sim, ex_idx, b, k, m = 4L)$price, numeric(1))
+  expect_true(all(diff(p) < 0))
+})
 
-  tenor <- tenor_from_projection(proj$forwards, val)
-  R <- build_correlation(tenor$T, beta=0.15)
-  # simple flat sigma
-  sigma <- rep(0.20, length(tenor$F0))
-
-  sim_snap <- lmm_simulate_snapshots(F0=tenor$F0, deltas=tenor$deltas, T=tenor$T, vol=sigma, beta=0.15, n_paths=2000L, n_steps_per_period=6L)
-  ends <- tenor$ends
-  # 2Y into 5Y
-  T0 <- add_tenor(val, "2Y"); Tend <- add_tenor(T0, "5Y")
-  i0 <- which(ends > T0)[1]; jN <- tail(which(ends <= Tend), 1)
-  ex_idx <- which(ends > add_tenor(val, "1Y") & ends <= T0)
-  A <- swap_annuity_and_forward(disc, val, T0, Tend, "30E/360", "1Y")$A
-  K_atm <- swap_annuity_and_forward(disc, val, T0, Tend, "30E/360", "1Y")$F
-
-  # Bermudan at ATM and ATM+50bp
-  p_atm <- price_bermudan_lsm(sim_snap, ex_idx, jN, K_atm, disc, tenor$ends, tenor$deltas)
-  p_itm <- price_bermudan_lsm(sim_snap, ex_idx, jN, K_atm - 0.005, disc, tenor$ends, tenor$deltas)
-  p_otm <- price_bermudan_lsm(sim_snap, ex_idx, jN, K_atm + 0.005, disc, tenor$ends, tenor$deltas)
-
-  expect_gt(p_itm, p_atm * 0.9)  # should be larger
-  expect_lt(p_otm, p_atm * 1.1)  # should be smaller
-
-  # European MC
-  sim_plain <- lmm_simulate(F0=tenor$F0, deltas=tenor$deltas, T=tenor$T, vol=sigma, beta=0.15, n_paths=2000L, n_steps_per_period=6L)
-  euro_mc <- price_swaption_mc(sim_plain, i0, jN, K_atm, disc, tenor$ends, tenor$deltas)
-
-  expect_gte(p_atm, euro_mc * 0.9)  # allow MC noise
+test_that("Bermudan with one exercise date equals the European", {
+  sim <- berm_sim()
+  leg <- lmm_fixed_leg(9L, 20L, sim$deltas, 4L)
+  K <- 0.031
+  expect_equal(price_bermudan_lsm(sim, 9L, 20L, K, m = 4L)$price,
+               price_swaption_mc(sim, 9L, 20L, K, leg$idx, leg$tau)$price, tolerance = 1e-12)
 })

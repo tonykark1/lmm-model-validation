@@ -42,9 +42,30 @@ Rscript scripts/run_all.R configs/default.yaml
 | V1 DFs decreasing, forwards positive, flat between pillars | n/a | pass |
 | V2 Black / Bachelier put-call parity and closed forms | 1e-12 | pass |
 | V2 implied Black vol round trip | 1e-10 | pass |
-| LMM, Rebonato, Bermudan | n/a | **not validated yet**: the LMM simulation crashes when more than one forward is alive |
+| LMM caplets vs Black, terminal and spot measure | 3 SE | pass (9 strikes/expiries per measure) |
+| LMM terminal vs spot measure agree | 3 SE | pass |
+| LMM deflated bonds are martingales (quick check) | 3 SE | pass |
+| Bermudan >= co-terminal Europeans, monotone in strike | 2 SE | pass |
+| Rebonato approximation, caplet calibration, MC convergence | n/a | **not validated yet** |
 
-Current suite: 77 pass, 2 fail (both in the LMM tests; the LMM engine rewrite is next).
+Current suite: 122 checks, all pass. With the drift sign flipped, the caplet checks miss by 5-7 SE and
+the bond martingale check by 22 SE, so they catch the original bug.
+
+### LMM engine fixes
+The original simulation could not run: it crashed with more than one live forward. Its design also had these errors:
+- Wrong drift: it summed j >= i with a + sign. Now terminal (-sum over j > i) or spot (+sum over live j <= i).
+- Wrong correlated shocks (transposed Cholesky sub-block). Now factor loadings from an
+  eigen-decomposition, with optional PCA reduction and unit diagonal kept.
+- Forwards were dated at their payment date, and fixings were only recorded if the time grid
+  happened to land on them. Now every fixing date is a grid point, and fixing uses the start date.
+- Swaptions used each forward at its own fixing. Now all bonds come from the forward vector at expiry.
+- Payoffs were discounted with deterministic OIS factors under a stochastic measure. Now every
+  payoff is deflated by the simulated numeraire (P(t,T_N) or the rolled bank account).
+- The predictor-corrector scheme and antithetic variates are options of one engine (`lmm_simulate`).
+- The Bermudan LSM was rebuilt on the same numeraire framework.
+
+Limitation: single-curve LMM. Bonds are implied by the simulated forwards; the OIS-projection
+basis is not modelled.
 
 ### Curve fixes made so far
 - OIS bootstrap: coupon dates between pillars were valued on an intermediate curve
