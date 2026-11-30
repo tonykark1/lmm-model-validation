@@ -53,9 +53,13 @@ calibrate_abcd <- function(T_fix, vols, start = c(0.05, 0.5, 1, 0.15)) {
     if (p[1] + p[4] <= 0) return(1e6)
     sum((abcd_caplet_vol(Tm, p) - vm)^2)
   }
-  res <- stats::optim(start, obj, method = "L-BFGS-B",
-                      lower = c(-0.5, -2, 0.01, 1e-4), upper = c(2, 5, 10, 2),
-                      control = list(factr = 1e3, maxit = 1000))
+  fit_once <- function(p0) stats::optim(p0, obj, method = "L-BFGS-B",
+                                         lower = c(-0.5, -2, 0.01, 1e-4), upper = c(2, 5, 10, 2),
+                                         control = list(factr = 1e5, maxit = 1000))
+  # the objective uses quadrature, so a line search can stall (code 52) on
+  # numerical noise near the optimum; restart from where it stopped
+  res <- fit_once(start)
+  for (r in 1:3) if (res$convergence != 0) res <- fit_once(res$par)
   fit <- rep(NA_real_, length(T_fix))
   fit[ok] <- abcd_caplet_vol(Tm, res$par)
   k <- vols / fit

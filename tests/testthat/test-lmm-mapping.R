@@ -1,46 +1,62 @@
-context("Rebonato mapping: LMM sigma calibration to ATM vols")
+context("Rebonato swaption approximation vs LMM Monte Carlo (V6)")
 
+reb_tenor <- function(N = 40L) {
+  T_fix <- 0.25 * seq_len(N)
+  list(T_fix = T_fix, T_pay = T_fix + 0.25, deltas = rep(0.25, N), F0 = 0.025 + 0.0004 * seq_len(N))
+}
+P1 <- exp(-0.025 * 0.25)
 
-test_that("Calibration matches target ATM vols in synthetic grid", {
-  # curves
-  val <- as.Date("2025-01-02")
-  ois <- data.frame(tenor=c("1Y","2Y","3Y","5Y","7Y","10Y"), rate=c(0.03,0.03,0.03,0.03,0.03,0.03))
-  disc <- ois_bootstrap(ois, val, fixed_leg_freq="1M", spot_lag=2L)
+test_that("Rebonato swap rate matches the model curve; one period = caplet vol", {
+  tn <- reb_tenor(); rho <- build_correlation(tn$T_fix, 0.2)
+  vol <- 0.15 + 0.002 * seq_along(tn$T_fix)
+  sim <- lmm_simulate(tn$F0, tn$deltas, tn$T_fix, tn$T_pay, vol = vol, rho = rho, n_paths = 10L, P0_fix1 = P1)
+  leg <- lmm_fixed_leg(5L, 24L, tn$deltas, 4L)
+  r <- rebonato_swaption_vol(tn, 5L, 24L, vol, rho, leg$idx, leg$tau, P1)
+  s0 <- lmm_swap_rate0(sim, 5L, 24L, leg$idx, leg$tau)
+  expect_equal(r$S0, s0$S0, tolerance = 1e-14)
+  expect_equal(r$A0, s0$A0, tolerance = 1e-14)
+  expect_equal(rebonato_swaption_vol(tn, 9L, 9L, vol, rho, P0_fix1 = P1)$vol, vol[9], tolerance = 1e-12)
+  # perfectly correlated, flat vol: swaption vol equals that vol (up to weight drift ~ 0)
+  expect_equal(rebonato_swaption_vol(tn, 5L, 24L, rep(0.2, 40), matrix(1, 40, 40), P0_fix1 = P1)$vol, 0.2, tolerance = 1e-12)
+  # decorrelation lowers the swaption vol
+  expect_lt(r$vol, max(vol[5:24]))
+})
 
-  dep <- data.frame(tenor="3M", rate=0.03)
-  swp <- data.frame(tenor=c("2Y","3Y","5Y","7Y"), rate=c(0.031,0.031,0.031,0.031))
-  proj <- projection_curve_bootstrap(disc, valuation_date=val, float_freq="3M", deposits=dep, swaps=swp,
-                                     fixed_leg_freq="1Y", fixed_leg_dcc="30E/360", spot_lag=2L)
+test_that("Rebonato agrees with an integrated-vol function (abcd) and the constant-vol shortcut", {
+  tn <- reb_tenor(); rho <- build_correlation(tn$T_fix, 0.1)
+  p <- c(0, 0, 1, 0.22)                                  # abcd reduces to constant d
+  v1 <- rebonato_swaption_vol(tn, 8L, 20L, lmm_abcd_vol_fun(p, tn$T_fix), rho, P0_fix1 = P1)$vol
+  v2 <- rebonato_swaption_vol(tn, 8L, 20L, rep(0.22, 40), rho, P0_fix1 = P1)$vol
+  expect_equal(v1, v2, tolerance = 1e-10)
+})
 
-  tenor <- tenor_from_projection(proj$forwards, val)
-  R <- build_correlation(tenor$T, beta=0.15)
-
-  # synthetic sigma and resulting ATM vols for 1Yx3Y, 2Yx3Y
-  sigma_true <- rep(0.20, length(tenor$F0))
-  # build nodes
-  node_map <- build_swaption_grid_indices(proj$forwards, val, expiries=c("1Y","2Y"), tenors=c("3Y"))
-  # compute target vols via Rebonato using sigma_true
-  node_map$atm_vol <- NA_real_
-  for (k in 1:nrow(node_map)) {
-    i0 <- node_map$i0[k]; jN <- node_map$jN[k]
-    T0 <- node_map$expiry_date[k]; Tend <- node_map$end_date[k]
-    sch <- swap_annuity_and_forward(disc, val, T0, Tend, "30E/360", "1Y")
-    A <- sch$A
-    v <- rebonato_swaption_atm_vol(i0, jN, tenor$F0, tenor$deltas, tenor$ends, disc, A, sigma_true, R, tau_expiry = day_count_fraction(val, T0, "ACT/365F"))
-    node_map$atm_vol[k] <- v
+test_that("V6: Rebonato is within 0.5 vol pt of LMM Monte Carlo for ATM swaptions", {
+  tn <- reb_tenor(); rho <- build_correlation(tn$T_fix, 0.1)
+  vf <- lmm_abcd_vol_fun(c(0.02, 0.6, 1.1, 0.14), tn$T_fix)
+  sim <- lmm_simulate(tn$F0, tn$deltas, tn$T_fix, tn$T_pay, vol = vf, rho = rho, n_paths = 20000L,
+                      steps_per_period = 2L, antithetic = TRUE, P0_fix1 = P1, seed = 31L)
+  for (eb in list(c(1, 2), c(2, 3), c(3, 5), c(5, 5))) {
+    a <- as.integer(eb[1] * 4); b <- as.integer(a + eb[2] * 4 - 1L)
+    leg <- lmm_fixed_leg(a, b, tn$deltas, 4L)
+    reb <- rebonato_swaption_vol(tn, a, b, vf, rho, leg$idx, leg$tau, P1)
+    mc <- price_swaption_mc(sim, a, b, reb$S0, leg$idx, leg$tau)
+    mc_vol <- implied_vol_black(mc$price, reb$A0, reb$S0, reb$S0, tn$T_fix[a])
+    vega <- reb$A0 * reb$S0 * sqrt(tn$T_fix[a]) * dnorm(0.5 * mc_vol * sqrt(tn$T_fix[a]))
+    expect_lt(abs(mc_vol - reb$vol), 0.005 + 3 * mc$se / vega,
+              label = sprintf("%gx%g: |MC vol - Rebonato vol|", eb[1], eb[2]))
   }
+})
 
-  # calibrate
-  cal <- calibrate_lmm_sigma_to_atm(node_map, tenor, disc, R, init_sigma = rep(0.15, length(tenor$F0)), lambda_smooth=1e-6)
-  # check closeness of modeled vols to targets
-  # recompute vols using calibrated sigma
-  vols_model <- c()
-  for (k in 1:nrow(node_map)) {
-    i0 <- node_map$i0[k]; jN <- node_map$jN[k]
-    T0 <- node_map$expiry_date[k]; Tend <- node_map$end_date[k]
-    A <- swap_annuity_and_forward(disc, val, T0, Tend, "30E/360", "1Y")$A
-    v <- rebonato_swaption_atm_vol(i0, jN, tenor$F0, tenor$deltas, tenor$ends, disc, A, cal$sigma, R, tau_expiry = day_count_fraction(val, T0, "ACT/365F"))
-    vols_model <- c(vols_model, v)
-  }
-  expect_lt(max(abs(vols_model - node_map$atm_vol)), 5e-3) # within 50bp vol
+test_that("V6: correlation calibration recovers a known beta", {
+  tn <- reb_tenor(); vol <- rep(0.2, 40)
+  g <- swaption_grid_indices(tn, c(1, 2, 3, 5), c(1, 2, 5))
+  g <- g[!is.na(g$b), ]; g$m <- 4L
+  rho_true <- build_correlation(tn$T_fix, 0.35)
+  g$vol <- vapply(seq_len(nrow(g)), function(r) {
+    leg <- lmm_fixed_leg(g$a[r], g$b[r], tn$deltas, 4L)
+    rebonato_swaption_vol(tn, g$a[r], g$b[r], vol, rho_true, leg$idx, leg$tau)$vol
+  }, numeric(1))
+  cal <- calibrate_correlation_beta(tn, g, vol)
+  expect_equal(cal$beta, 0.35, tolerance = 1e-5)
+  expect_lt(cal$rmse_bp, 1e-3)
 })

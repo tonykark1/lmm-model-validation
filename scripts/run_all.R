@@ -38,18 +38,24 @@ logger_info("Calibrating HW1F to ATM...")
 cal_hw <- calibrate_hw1f_atm(disc, valuation_date = val_date, quotes = atm, fixed_leg_dcc="30E/360", fixed_leg_freq="1Y", a_init=0.03, sigma_init=0.01)
 saveRDS(cal_hw, file="artifacts/hw1f_params.rds")
 
-# LMM σ calibration via Rebonato
-logger_info("Calibrating LMM sigma to ATM vols via Rebonato...")
+# LMM calibration: caps -> vols (abcd + k_i), swaptions -> correlation (Rebonato)
+logger_info("Stripping caplet vols and calibrating abcd...")
 tenor <- tenor_from_projection(proj3m$forwards, valuation_date = val_date)
-expiries <- unique(atm$expiry); tenors <- unique(atm$tenor)
-nodes <- build_swaption_grid_indices(proj3m$forwards, valuation_date = val_date, expiries = expiries, tenors = tenors)
-# Build ATM vector by computing F and implied vol (assuming atm vols from table)
-nodes <- merge(nodes, atm, by=c("expiry","tenor"))
-colnames(nodes)[colnames(nodes)=="vol"] <- "atm_vol"
-R <- build_correlation(tenor$T, beta=0.1)
-cal_sigma <- calibrate_lmm_sigma_to_atm(nodes, tenor, disc, R, init_sigma = rep(0.20, length(tenor$F0)))
-sigma <- cal_sigma$sigma
-saveRDS(list(sigma=sigma, beta=0.1), file="artifacts/lmm_sigma.rds")
-saveRDS(R, file="artifacts/correlation.rds")
+caps <- read.csv(cfg$cap_vols_csv)
+strip <- strip_caplet_vols(tenor, disc$interpolate(tenor$ends), caps)
+abcd <- calibrate_abcd(tenor$T_fix, strip$vol)
+k <- ifelse(is.na(abcd$k), 1, abcd$k)
+vol_fun <- lmm_abcd_vol_fun(abcd$par, tenor$T_fix, k)
+logger_info("abcd RMSE %.1f vol bp, k in [%.3f, %.3f]", abcd$rmse_bp, min(k), max(k))
+
+logger_info("Calibrating correlation decay to ATM swaptions via Rebonato...")
+grid <- swaption_grid_indices(tenor, tenor_years(atm$expiry), tenor_years(atm$tenor))
+grid <- merge(grid, data.frame(expiry = tenor_years(atm$expiry), tenor = tenor_years(atm$tenor), vol = atm$vol))
+skipped <- sum(is.na(grid$b)); grid <- grid[!is.na(grid$b), ]
+if (skipped) logger_warn("%d swaption quote(s) extend beyond the curve and were skipped", skipped)
+grid$m <- 4L
+corr <- calibrate_correlation_beta(tenor, grid, vol_fun)
+logger_info("beta = %.4f, swaption RMSE %.1f vol bp", corr$beta, corr$rmse_bp)
+saveRDS(list(abcd = abcd, k = k, beta = corr$beta, swaption_fit = corr$fit), file = "artifacts/lmm_calibration.rds")
 
 logger_info("Done. Artifacts saved under artifacts/")

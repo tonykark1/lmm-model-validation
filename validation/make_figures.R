@@ -116,4 +116,51 @@ lines(Tf[-1], zb, col = col["orange"], lwd = 2); points(Tf[-1], zb, pch = 21, bg
 legend("bottomleft", c("Rewritten engine", "Drift sign flipped (old bug)", "+/- 3 SE band"), col = c(col[c("blue", "orange")], "#cfdcf2"),
        lty = c(1, 1, NA), pch = c(21, 21, 15), pt.bg = col[c("blue", "orange", "blue")], pt.cex = c(1, 1, 2), lwd = 2, bty = "n", cex = 0.85, text.col = col["ink"])
 dev.off()
+
+# 5. Rebonato vs MC heatmap ---------------------------------------------
+rho <- build_correlation(tn$T_fix, 0.1)
+E <- c(1, 2, 3, 4, 5); Tn <- c(1, 2, 3, 4, 5); n_runs <- 4L
+price <- array(NA_real_, c(length(E), length(Tn), n_runs)); se2 <- price
+cells <- list()
+for (run in seq_len(n_runs)) {   # independent runs of 40k paths (memory-bound), then pooled
+  sim <- lmm_simulate(tn$F0, tn$deltas, tn$T_fix, tn$T_pay, vol = vf, rho = rho, n_paths = 40000L,
+                      steps_per_period = 2L, antithetic = TRUE, seed = 100L + run)
+  for (r in seq_along(E)) for (s in seq_along(Tn)) {
+    a <- which.min(abs(tn$T_fix - E[r])); b <- a + as.integer(Tn[s] * 4) - 1L
+    if (b > length(tn$F0)) next
+    leg <- lmm_fixed_leg(a, b, tn$deltas, 4L)
+    mc <- price_swaption_mc(sim, a, b, lmm_swap_rate0(sim, a, b, leg$idx, leg$tau)$S0, leg$idx, leg$tau)
+    price[r, s, run] <- mc$price; se2[r, s, run] <- mc$se^2
+  }
+  rm(sim); invisible(gc())
+}
+D <- matrix(NA_real_, length(E), length(Tn)); Zs <- D
+for (r in seq_along(E)) for (s in seq_along(Tn)) {
+  a <- which.min(abs(tn$T_fix - E[r])); b <- a + as.integer(Tn[s] * 4) - 1L
+  if (b > length(tn$F0)) next
+  leg <- lmm_fixed_leg(a, b, tn$deltas, 4L)
+  reb <- rebonato_swaption_vol(tn, a, b, vf, rho, leg$idx, leg$tau)
+  p <- mean(price[r, s, ]); se <- sqrt(sum(se2[r, s, ])) / n_runs
+  mv <- implied_vol_black(p, reb$A0, reb$S0, reb$S0, tn$T_fix[a])
+  vega <- reb$A0 * reb$S0 * sqrt(tn$T_fix[a]) * dnorm(0.5 * mv * sqrt(tn$T_fix[a]))
+  D[r, s] <- (reb$vol - mv) * 1e4; Zs[r, s] <- se / vega * 1e4
+}
+png(file.path(out, "05_rebonato_vs_mc.png"), width = 1500, height = 1150, res = 200, bg = "#fcfcfb")
+par(mar = c(4.4, 4.8, 3.4, 1.2), col.axis = col["ink2"], col.lab = col["ink"], col.main = col["ink"],
+    fg = col["ink2"], las = 1, cex.main = 0.95, font.main = 1, bty = "n", tcl = 0, mgp = c(2.6, 0.5, 0))
+lim <- max(abs(D), na.rm = TRUE)
+ramp <- grDevices::colorRampPalette(c("#1c5cab", "#86b6ef", "#f0efec", "#f3a27f", "#b8461c"))(101)
+plot(NA, xlim = c(0.5, length(Tn) + 0.5), ylim = c(length(E) + 0.5, 0.5), xaxt = "n", yaxt = "n",
+     xlab = "Swap tenor (years)", ylab = "Option expiry (years)",
+     main = "Rebonato minus Monte Carlo implied vol (vol bp), ATM payer swaptions")
+axis(1, seq_along(Tn), Tn, lwd = 0); axis(2, seq_along(E), E, lwd = 0)
+for (r in seq_along(E)) for (s in seq_along(Tn)) {
+  if (is.na(D[r, s])) next
+  ci <- round(50 + 50 * D[r, s] / lim) + 1
+  rect(s - 0.48, r - 0.48, s + 0.48, r + 0.48, col = ramp[ci], border = "#fcfcfb", lwd = 2)
+  text(s, r, sprintf("%+.1f\n(SE %.1f)", D[r, s], Zs[r, s]), cex = 0.78, col = col["ink"])
+}
+mtext("abcd vols calibrated to the illustrative caps, beta = 0.1, 4 x 40k antithetic paths pooled", side = 3, line = 0.3,
+      cex = 0.75, col = col["ink2"])
+dev.off()
 cat("written:", list.files(out), "\n")

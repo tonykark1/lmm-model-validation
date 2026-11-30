@@ -49,13 +49,29 @@ Rscript scripts/run_all.R configs/default.yaml
 | Bermudan >= co-terminal Europeans, monotone in strike | 2 SE | pass |
 | V3 cap stripping recovers known caplet vols; caps reprice | 1e-10 vol / 1e-12 price | pass |
 | V3 abcd calibration recovers known parameters | < 0.01 vol bp RMSE | pass |
-| V3 illustrative caps: abcd-only fit RMSE; k_i range | n/a | ~110 vol bp; k_i in [0.90, 1.06] |
+| V3 illustrative caps: abcd-only fit RMSE; k_i range | n/a | 60 vol bp; k_i in [0.93, 1.06] |
 | V3 calibrated LMM reprices stripped caplets by MC | 4 SE (4 correlated caplets) | pass |
-| Rebonato approximation, MC convergence, HW1F | n/a | **not validated yet** |
+| V6 Rebonato: swap rate = model curve, one period = caplet vol, rho = 1 limit | 1e-12 | pass |
+| V6 Rebonato vs LMM MC, synthetic tenor (1x2 to 5x5) | 0.5 vol pt + 3 SE | pass; gap within MC noise (< 1 SE at 16 steps/period) |
+| V6 Rebonato vs LMM MC, curve-based tenor (5x5 grid, figure 5) | n/a | Rebonato 10-36 vol bp below MC (0.5-1.7% relative), largest at short expiry; cause not yet isolated |
+| V6 correlation calibration recovers a known beta | 1e-5 | pass |
+| MC convergence, HW1F | n/a | **not validated yet** (figure 3 shows SE slope -0.54) |
 
 Vol data is synthetic or illustrative (no free cap or swaption quotes); see `inst/extdata/SOURCE.md`.
+The two illustrative sets are not jointly consistent: calibrating the correlation to the coursework
+swaption table gives beta = 0.045 with 237 vol bp RMSE, because the long swaption vols exceed what the
+cap curve allows even with perfect correlation. That is reported by `scripts/run_all.R`, not hidden.
 
-Current suite: 165 checks, all pass. With the drift sign flipped, the caplet checks miss by 5-7 SE and
+### Rebonato fix
+The coursework formula returned a normal variance (it never divided by S0^2), put an extra
+1/(1 + delta F) in the weights, and mixed a fixed-leg annuity with float accruals. Its test built the
+targets with the same function, so it always passed. It now uses frozen weights delta_i P_i / A and
+integrated abcd covariances. It is tested against identities and against Monte Carlo, and the correlation
+calibration is tested by recovering a known beta.
+
+Figures: `docs/figures/` (regenerate with `Rscript validation/make_figures.R`).
+
+Current suite: 176 checks, all pass. With the drift sign flipped, the caplet checks miss by 5-7 SE and
 the bond martingale check by 22 SE, so they catch the original bug.
 
 ### LMM engine fixes
