@@ -12,26 +12,6 @@
 #' By Jamshidian, this equals sum_i c_i * Put_ZCB with strike K_i = P(T0,Ti; x*),
 #' where x* solves sum_i c_i P(T0,Ti; x*) = 1 and P(T0,Ti; x) = F_i * exp( -B_i x - 0.5*B_i^2*v ).
 #'
-#' @export
-norm_cdf <- function(x) stats::pnorm(x)
-#' @export
-norm_pdf <- function(x) stats::dnorm(x)
-
-#' Black price under forward measure
-#' @export
-black_price <- function(F, K, vol, T, call = TRUE) {
-  if (vol <= 0 || T <= 0) {
-    # intrinsic
-    if (call) return(pmax(F - K, 0))
-    return(pmax(K - F, 0))
-  }
-  s <- vol * sqrt(T)
-  d1 <- (log(F/K) + 0.5*s*s) / s
-  d2 <- d1 - s
-  if (call) return(F * norm_cdf(d1) - K * norm_cdf(d2))
-  else return(K * norm_cdf(-d2) - F * norm_cdf(-d1))
-}
-
 #' Compute year fraction
 yf <- function(d0, d1, dcc="ACT/365F") day_count_fraction(d0,d1,dcc)
 
@@ -60,14 +40,7 @@ hw1f_zcb_option <- function(P0T0, P0Ti, K_bond, a, sigma, valuation_date, T0, Ti
 
 #' Build fixed leg schedule dates from expiry
 build_fixed_schedule <- function(expiry, tenor_end, fixed_leg_freq) {
-  dates <- c(expiry)
-  cur <- expiry
-  repeat {
-    nxt <- add_tenor(cur, fixed_leg_freq)
-    if (nxt >= tenor_end) { dates <- c(dates, tenor_end); break }
-    dates <- c(dates, nxt); cur <- nxt
-  }
-  dates
+  make_schedule(expiry, tenor_end, fixed_leg_freq)
 }
 
 #' Build annuity and forward swap rate from OIS discount curve
@@ -136,35 +109,6 @@ hw1f_payer_swaption_price <- function(discount_curve, valuation_date, expiry, te
   price
 }
 
-#' Black swaption price (payer), with annuity A, forward F, strike K, vol, expiry tau
-#' @export
-black_swaption_price <- function(A, F, K, vol, tau) {
-  s <- vol * sqrt(tau)
-  if (s <= 0) return(A * pmax(F - K, 0))
-  d1 <- (log(F/K) + 0.5*s*s) / s
-  d2 <- d1 - s
-  A * (F * norm_cdf(d1) - K * norm_cdf(d2))
-}
-
-#' Implied Black vol from price via 1D root-find
-#' @export
-implied_vol_black <- function(price, A, F, K, tau) {
-  obj <- function(v) black_swaption_price(A,F,K,v,tau) - price
-  lo <- 1e-6; hi <- 3.0
-  flo <- obj(lo); fhi <- obj(hi)
-  if (flo*fhi > 0) {
-    # fallback: return near-zero or mid
-    return(max(lo, 0.0))
-  }
-  for (i in 1:60) {
-    mid <- 0.5*(lo+hi)
-    fm <- obj(mid)
-    if (abs(fm) < 1e-10) return(mid)
-    if (fm > 0) hi <- mid else lo <- mid
-  }
-  0.5*(lo+hi)
-}
-
 #' Calibrate HW1F (a, sigma) to ATM vol matrix
 #' quotes: data.frame with columns expiry, tenor, vol (Black ATM)
 #' @export
@@ -185,7 +129,7 @@ calibrate_hw1f_atm <- function(discount_curve, valuation_date, quotes,
       K <- F # ATM
       price_model <- hw1f_payer_swaption_price(discount_curve, valuation_date, T0, Tend, K, a, sigma, fixed_leg_dcc, fixed_leg_freq)
       vol_imp <- implied_vol_black(price_model, A, F, K, tau)
-      err <- vol_imp - r$vol
+      err <- if (is.na(vol_imp)) 1 else vol_imp - r$vol  # penalise prices outside Black range
       err2 <- err2 + err*err
     }
     err2

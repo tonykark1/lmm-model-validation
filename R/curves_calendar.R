@@ -75,3 +75,28 @@ add_tenor <- function(d, tenor) {
   }
   stop("Unsupported tenor unit: ", u)
 }
+
+#' Regular schedule from `start` to `end` in steps of `freq`
+#'
+#' Dates are generated from the start date (start + k*freq), not by chaining
+#' single steps, so month-end clamping does not drift (Jan-31 + 2M = Mar-31,
+#' not Mar-28). The last date is always `end`; a short final stub is kept.
+#' Dates are unadjusted (no business-day roll).
+#' @return Date vector starting with `start` and ending with `end`
+#' @export
+make_schedule <- function(start, end, freq) {
+  stopifnot(inherits(start, "Date"), inherits(end, "Date"))
+  if (end <= start) stop("make_schedule: end must be after start")
+  p <- regmatches(toupper(freq), regexec("^([0-9]+) *([DWMY])$", toupper(freq)))[[1]]
+  if (length(p) != 3) stop("Bad frequency: ", freq)
+  n <- as.integer(p[2]); u <- p[3]
+  out <- list(start); k <- 1L
+  repeat {
+    nxt <- add_tenor(start, paste0(k * n, u))
+    if (nxt >= end) break
+    out[[length(out) + 1L]] <- nxt
+    k <- k + 1L
+  }
+  out[[length(out) + 1L]] <- end
+  do.call(c, out)
+}

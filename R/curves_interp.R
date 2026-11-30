@@ -1,38 +1,35 @@
-#' Piecewise log-linear interpolation on discount factors
+#' Log-linear interpolation of discount factors
 #'
-#' Interpolates ln(DF) linearly over time fractions.
-#' @param dates vector of Date nodes (strictly increasing)
-#' @param dfs numeric vector of discount factors (same length)
-#' @param query_dates vector of Date at which to interpolate
-#' @param dc_convention day count for time measure (default "ACT/365F")
-#' @return numeric vector of interpolated DF
+#' ln P is linear in time between nodes, i.e. forwards are piecewise flat.
+#' Before the first node the first DF is returned. Beyond the last node the
+#' last segment's instantaneous forward is extended (flat-forward
+#' extrapolation), so forwards never drop to zero past the last pillar.
+#'
+#' @param node_dates Date nodes, strictly increasing
+#' @param node_dfs discount factors at the nodes (positive)
+#' @param query_dates Date vector to evaluate
+#' @param dc_convention day count used as the time axis (default "ACT/365F")
+#' @return numeric vector of discount factors
 #' @export
-# Log-linear interpolation on discount factors with safe clamping at ends
 interp_log_linear_df <- function(node_dates, node_dfs, query_dates, dc_convention = "ACT/365F") {
-  stopifnot(length(node_dates) == length(node_dfs))
-  o <- order(node_dates)
-  node_dates <- as.Date(node_dates[o]); node_dfs <- as.numeric(node_dfs[o])
-  
-  # convert to year fractions from the first node (or valuation date if you pass it)
+  node_dates <- as.Date(node_dates); query_dates <- as.Date(query_dates)
+  node_dfs <- as.numeric(node_dfs)
+  if (length(node_dates) != length(node_dfs)) stop("node_dates and node_dfs length mismatch")
+  if (length(node_dates) < 1L) stop("need at least one node")
+  if (anyNA(node_dates) || anyNA(query_dates)) stop("dates must be Date-like and non-missing")
+  if (length(node_dates) > 1L && any(diff(node_dates) <= 0)) stop("node_dates must be strictly increasing")
+  if (any(!is.finite(node_dfs)) || any(node_dfs <= 0)) stop("node_dfs must be positive and finite")
   t0 <- node_dates[1]
-  tau <- vapply(node_dates, function(x) day_count_fraction(t0, x, dc_convention), numeric(1))
-  ln_df <- log(pmax(node_dfs, .Machine$double.eps))
-  
-  res <- numeric(length(query_dates))
-  for (k in seq_along(query_dates)) {
-    qd <- as.Date(query_dates[k])
-    tq <- day_count_fraction(t0, qd, dc_convention)
-    
-    # clamp below first / above last
-    if (tq <= tau[1] + 1e-12) { res[k] <- exp(ln_df[1]); next }
-    if (tq >= tau[length(tau)] - 1e-12) { res[k] <- exp(ln_df[length(ln_df)]); next }
-    
-    # find bracketing interval
-    n <- max(which(tau <= tq))
-    # safety
-    n <- min(max(n, 1), length(tau) - 1)
-    w <- (tq - tau[n]) / max(tau[n+1] - tau[n], 1e-12)
-    res[k] <- exp(ln_df[n] + (ln_df[n+1] - ln_df[n]) * w)
+  yf <- function(d) vapply(d, function(x) if (x >= t0) day_count_fraction(t0, x, dc_convention) else -day_count_fraction(x, t0, dc_convention), numeric(1))
+  tau <- yf(node_dates); tq <- yf(query_dates)
+  ln <- log(node_dfs)
+  n <- length(tau)
+  if (n == 1L) return(rep(node_dfs[1], length(tq)))
+  out <- stats::approx(tau, ln, xout = tq, method = "linear", rule = 2)$y
+  right <- tq > tau[n]
+  if (any(right)) {
+    slope <- (ln[n] - ln[n - 1L]) / (tau[n] - tau[n - 1L])
+    out[right] <- ln[n] + slope * (tq[right] - tau[n])
   }
-  res
+  exp(out)
 }
