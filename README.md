@@ -47,9 +47,15 @@ Rscript scripts/run_all.R configs/default.yaml
 | V4 deflated bonds are martingales: 2 measures x 2 schemes, time-dependent vol | 3.5 SE max, mean < 2 | pass |
 | V4 swaptions agree across measures; caplets match Black with integrated variance | 3 SE | pass |
 | Bermudan >= co-terminal Europeans, monotone in strike | 2 SE | pass |
-| Rebonato approximation, caplet calibration, MC convergence | n/a | **not validated yet** |
+| V3 cap stripping recovers known caplet vols; caps reprice | 1e-10 vol / 1e-12 price | pass |
+| V3 abcd calibration recovers known parameters | < 0.01 vol bp RMSE | pass |
+| V3 illustrative caps: abcd-only fit RMSE; k_i range | n/a | ~110 vol bp; k_i in [0.90, 1.06] |
+| V3 calibrated LMM reprices stripped caplets by MC | 4 SE (4 correlated caplets) | pass |
+| Rebonato approximation, MC convergence, HW1F | n/a | **not validated yet** |
 
-Current suite: 142 checks, all pass. With the drift sign flipped, the caplet checks miss by 5-7 SE and
+Vol data is synthetic or illustrative (no free cap or swaption quotes); see `inst/extdata/SOURCE.md`.
+
+Current suite: 165 checks, all pass. With the drift sign flipped, the caplet checks miss by 5-7 SE and
 the bond martingale check by 22 SE, so they catch the original bug.
 
 ### LMM engine fixes
