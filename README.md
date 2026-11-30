@@ -44,11 +44,12 @@ Rscript scripts/run_all.R configs/default.yaml
 | V2 implied Black vol round trip | 1e-10 | pass |
 | LMM caplets vs Black, terminal and spot measure | 3 SE | pass (9 strikes/expiries per measure) |
 | LMM terminal vs spot measure agree | 3 SE | pass |
-| LMM deflated bonds are martingales (quick check) | 3 SE | pass |
+| V4 deflated bonds are martingales: 2 measures x 2 schemes, time-dependent vol | 3.5 SE max, mean < 2 | pass |
+| V4 swaptions agree across measures; caplets match Black with integrated variance | 3 SE | pass |
 | Bermudan >= co-terminal Europeans, monotone in strike | 2 SE | pass |
 | Rebonato approximation, caplet calibration, MC convergence | n/a | **not validated yet** |
 
-Current suite: 122 checks, all pass. With the drift sign flipped, the caplet checks miss by 5-7 SE and
+Current suite: 142 checks, all pass. With the drift sign flipped, the caplet checks miss by 5-7 SE and
 the bond martingale check by 22 SE, so they catch the original bug.
 
 ### LMM engine fixes
