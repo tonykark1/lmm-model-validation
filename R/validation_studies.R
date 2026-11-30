@@ -28,6 +28,58 @@ study_fixture <- function(N = 20L) {
 # workers carry values, not promises that point at the caller's variables
 .force_all <- function(env) for (nm in ls(env, all.names = TRUE)) get(nm, envir = env)
 
+#' Rebonato vs Monte Carlo on the curve-based tenor, with an accrual switch
+#'
+#' Pools independent 40k-path runs over an expiry x tenor grid of ATM
+#' swaptions. With `accrual = "time"` the ACT/360 accruals are replaced by
+#' the ACT/365 period lengths T_pay - T_fix, to test whether the day-count
+#' mismatch explains the gap seen in figure 5.
+#' @return data.frame(expiry, tenor, rebonato, mc, diff_bp, se_bp, accrual)
+#' @export
+study_rebonato_gap <- function(n_batches = 4L, n_paths = 40000L, expiries = 1:5, tenors = 1:5,
+                               accrual = c("act360", "time"), steps_per_period = 2L, beta = 0.1, cores = 1L) {
+  accrual <- match.arg(accrual)
+  .force_all(environment())
+  ext <- function(f) utils::read.csv(system.file("extdata", f, package = "rateslmm"))
+  val <- as.Date("2025-01-02")
+  disc <- ois_bootstrap(ext("ois_example.csv"), val)
+  proj <- projection_curve_bootstrap(disc, val, deposits = ext("deposits_3m.csv"), swaps = ext("swaps_3m.csv"))
+  tn <- tenor_from_projection(proj$forwards, val)
+  if (accrual == "time") tn$deltas <- tn$T_pay - tn$T_fix
+  st <- strip_caplet_vols(tn, disc$interpolate(tn$ends), ext("cap_vols_illustrative.csv"))
+  cal <- calibrate_abcd(tn$T_fix, st$vol)
+  k <- ifelse(is.na(cal$k), 1, cal$k)
+  vf <- lmm_abcd_vol_fun(cal$par, tn$T_fix, k)
+  rho <- build_correlation(tn$T_fix, beta)
+  grid <- expand.grid(expiry = expiries, tenor = tenors)
+  grid$a <- vapply(grid$expiry, function(E) which.min(abs(tn$T_fix - E)), integer(1))
+  grid$b <- grid$a + as.integer(grid$tenor * 4) - 1L
+  grid <- grid[grid$b <= length(tn$F0), ]
+  runs <- .study_map(seq_len(n_batches), function(r) {
+    sim <- lmm_simulate(tn$F0, tn$deltas, tn$T_fix, tn$T_pay, vol = vf, rho = rho, n_paths = n_paths,
+                        steps_per_period = steps_per_period, antithetic = TRUE, seed = 7000L + r)
+    t(vapply(seq_len(nrow(grid)), function(g) {
+      leg <- lmm_fixed_leg(grid$a[g], grid$b[g], tn$deltas, 4L)
+      mc <- price_swaption_mc(sim, grid$a[g], grid$b[g], lmm_swap_rate0(sim, grid$a[g], grid$b[g], leg$idx, leg$tau)$S0, leg$idx, leg$tau)
+      c(mc$price, mc$se^2)
+    }, numeric(2)))
+  }, cores)
+  P <- Reduce(`+`, runs) / n_batches               # mean price, mean se^2
+  out <- grid[, c("expiry", "tenor")]
+  for (g in seq_len(nrow(grid))) {
+    leg <- lmm_fixed_leg(grid$a[g], grid$b[g], tn$deltas, 4L)
+    reb <- rebonato_swaption_vol(tn, grid$a[g], grid$b[g], vf, rho, leg$idx, leg$tau)
+    Ta <- tn$T_fix[grid$a[g]]
+    mv <- implied_vol_black(P[g, 1], reb$A0, reb$S0, reb$S0, Ta)
+    vega <- reb$A0 * reb$S0 * sqrt(Ta) * stats::dnorm(0.5 * mv * sqrt(Ta))
+    out$rebonato[g] <- reb$vol; out$mc[g] <- mv
+    out$diff_bp[g] <- (reb$vol - mv) * 1e4
+    out$se_bp[g] <- sqrt(P[g, 2] / n_batches) / vega * 1e4
+  }
+  out$accrual <- accrual
+  out
+}
+
 #' Bermudan lower and upper bounds (LSM + Andersen-Broadie)
 #'
 #' 5y Bermudan payer, annual exercise from 1y into the co-terminal swap,

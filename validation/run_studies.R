@@ -17,22 +17,26 @@ cfg <- list(
                 cov_seeds = 100L, cov_paths = 4000L,
                 anti_paths = 8000L, anti_seeds = 8L,
                 ts_steps = c(1L, 2L, 4L, 8L), ts_paths = 40000L, ts_batches = 4L,
-                berm_paths = 20000L, berm_outer = 400L, berm_inner = 400L),
+                berm_paths = 20000L, berm_outer = 400L, berm_inner = 400L,
+                reb_batches = 0L),                        # figure 5 covers this at report size
   overnight = list(conv_ns = 1000 * 2^(0:10),            # up to ~1M paths (batched by memory below)
                    cov_seeds = 500L, cov_paths = 8000L,
                    anti_paths = 40000L, anti_seeds = 40L,
                    ts_steps = c(1L, 2L, 4L, 8L, 16L, 32L), ts_paths = 40000L, ts_batches = 100L,
-                   berm_paths = 100000L, berm_outer = 20000L, berm_inner = 2000L)
+                   berm_paths = 100000L, berm_outer = 20000L, berm_inner = 2000L,
+                   reb_batches = 100L)                     # 4M paths per cell, both accrual variants
 )[[size]]
 
 out_dir <- "validation/results"; dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 res <- list(meta = list(size = size, cores = cores, started = Sys.time(), R = R.version.string))
+out_file <- file.path(out_dir, paste0(size, ".rds"))
 timed <- function(name, expr) {
   t0 <- Sys.time(); message(sprintf("[%s] %s ...", format(t0, "%H:%M:%S"), name))
   v <- force(expr)
   message(sprintf("    done in %.1f min", as.numeric(difftime(Sys.time(), t0, units = "mins"))))
   v
 }
+checkpoint <- function() saveRDS(res, out_file)   # partial results survive an interrupted run
 
 # convergence: path counts above 64k are run as pooled 64k batches to bound memory
 res$convergence <- timed("convergence", {
@@ -44,12 +48,17 @@ res$convergence <- timed("convergence", {
     cv <- rbind(cv, data.frame(n_paths = n, price = mean(parts$price), se = sqrt(sum(parts$se^2)) / k, black = parts$black[1]))
   }
   cv
-})
-res$coverage <- timed("coverage", study_coverage(cfg$cov_seeds, cfg$cov_paths, cores = cores))
-res$antithetic <- timed("antithetic", study_antithetic(cfg$anti_paths, cfg$anti_seeds, cores = cores))
-res$timestep <- timed("timestep", study_timestep(cfg$ts_steps, n_paths = cfg$ts_paths, n_batches = cfg$ts_batches, cores = cores))
+}); checkpoint()
+res$coverage <- timed("coverage", study_coverage(cfg$cov_seeds, cfg$cov_paths, cores = cores)); checkpoint()
+res$antithetic <- timed("antithetic", study_antithetic(cfg$anti_paths, cfg$anti_seeds, cores = cores)); checkpoint()
+res$timestep <- timed("timestep", study_timestep(cfg$ts_steps, n_paths = cfg$ts_paths, n_batches = cfg$ts_batches, cores = cores)); checkpoint()
 res$bermudan <- timed("bermudan bounds", study_bermudan_bounds(n_paths = cfg$berm_paths, n_outer = cfg$berm_outer,
-                                                               n_inner = cfg$berm_inner, cores = cores))
+                                                               n_inner = cfg$berm_inner, cores = cores)); checkpoint()
+if (cfg$reb_batches > 0) {
+  res$rebonato <- timed("rebonato gap", rbind(
+    study_rebonato_gap(cfg$reb_batches, accrual = "act360", cores = cores),
+    study_rebonato_gap(cfg$reb_batches, accrual = "time", cores = cores))); checkpoint()
+}
 res$meta$finished <- Sys.time()
-saveRDS(res, file.path(out_dir, paste0(size, ".rds")))
-message("saved ", file.path(out_dir, paste0(size, ".rds")))
+checkpoint()
+message("saved ", out_file)

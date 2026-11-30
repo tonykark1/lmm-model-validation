@@ -6,5 +6,4 @@
 artifacts/
 *.Rcheck/
 rateslmm_*.tar.gz
-docs/*.html
 validation/results/overnight.rds

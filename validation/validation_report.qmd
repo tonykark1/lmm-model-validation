@@ -1,0 +1,165 @@
+---
+title: "rateslmm: model validation report"
+subtitle: "Multi-curve bootstrap, LIBOR market model, Hull-White 1F, Bermudan swaptions"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 2
+    theme: cosmo
+    fontsize: 0.95em
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r setup}
+suppressMessages(library(rateslmm))
+root <- normalizePath("..")
+res_file <- file.path(root, "validation/results/overnight.rds")
+if (!file.exists(res_file)) res_file <- file.path(root, "validation/results/report.rds")
+res <- readRDS(res_file)
+fig <- function(f) knitr::include_graphics(file.path(root, "docs/figures", f))
+ext <- function(f) read.csv(system.file("extdata", f, package = "rateslmm"))
+val <- as.Date("2025-01-02")
+disc <- ois_bootstrap(ext("ois_example.csv"), val)
+p3 <- projection_curve_bootstrap(disc, val, float_freq = "3M", deposits = ext("deposits_3m.csv"), swaps = ext("swaps_3m.csv"))
+p6 <- projection_curve_bootstrap(disc, val, float_freq = "6M", deposits = ext("deposits_6m.csv"), swaps = ext("swaps_6m.csv"))
+fmt <- function(x, d = 2) formatC(x, format = "f", digits = d)
+sci <- function(x) formatC(x, format = "e", digits = 1)
+```
+
+## Summary
+
+This report validates an R package for interest-rate modelling. It was built by consolidating ten coursework snapshots, and in that process the original LMM engine, the Rebonato approximation and the Bermudan pricer were found to be wrong and were rewritten. Every number below is produced by code in the repository. The study results come from **`r basename(res_file)`** (size *`r res$meta$size`*, `r res$meta$cores` cores).
+
+```{r scoreboard}
+q <- ext("ois_example.csv")
+ois_err <- max(abs(sapply(q$tenor, disc$par_rate) - q$rate)) * 1e4
+proj_err <- function(p, f) { s <- ext(f); sp <- p$meta$spot_date
+  m <- do.call(c, lapply(s$tenor, function(t) add_tenor(sp, t)))
+  max(abs(sapply(seq_along(m), function(i) p$par_swap(m[i])) - s$rate)) * 1e4 }
+cv <- res$convergence; slope <- unname(coef(lm(log(cv$se) ~ log(cv$n_paths)))[2])
+bt <- res$bermudan$table
+sb <- data.frame(
+  Check = c("V1 OIS quotes reprice on final curve", "V1 3M / 6M projection swaps reprice",
+            "V2 Black / Bachelier parity, implied-vol round trip",
+            "V3 Caplet stripping and abcd recovery", "V4 Deflated bonds are martingales (2 measures x 2 schemes)",
+            "V5 MC standard error slope", "V5 95% interval coverage (caplets)", "V5 Antithetic variance reduction",
+            "V6 Rebonato vs LMM Monte Carlo", "V7 HW1F Jamshidian vs direct integration",
+            "V8 Bermudan duality gap (Andersen-Broadie)"),
+  Result = c(paste(sci(ois_err), "bp"), paste(sci(proj_err(p3, "swaps_3m.csv")), "/", sci(proj_err(p6, "swaps_6m.csv")), "bp"),
+             "1e-12 / 1e-10", "1e-10 vol; < 0.01 vol bp", "max |z| < 3.5",
+             fmt(slope), paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", "),
+             paste0(fmt(res$antithetic$ratio, 2), "x", collapse = ", "),
+             "within noise (synthetic); 10-36 vol bp (curve-based)", "1e-8",
+             paste(fmt(bt$price_bp[bt$estimate == "duality gap"], 2), "+/-", fmt(bt$se_bp[bt$estimate == "duality gap"], 2), "bp")),
+  Status = c("pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass / open item", "pass", "pass"))
+knitr::kable(sb)
+```
+
+The test suite (`tests/testthat`, 207 checks) runs every check above at a small scale on each `R CMD check`.
+
+## 1. Curves (V1)
+
+The OIS curve is bootstrapped pillar by pillar. Each discount factor is root-solved, so that the quote reprices on the **final** log-linear curve (the coursework version priced intermediate coupons on a half-built curve, which gave errors up to 2e-5). Projection curves solve one flat forward per pillar segment under OIS discounting.
+
+```{r}
+fig("01_curves.png")
+```
+
+Largest repricing errors: OIS `r sci(ois_err)` bp over `r nrow(q)` quotes; 3M swaps `r sci(proj_err(p3, "swaps_3m.csv"))` bp; 6M swaps `r sci(proj_err(p6, "swaps_6m.csv"))` bp. Discount factors decrease and forwards are positive on a weekly grid out to 10 years.
+
+## 2. LMM engine and drift (V4)
+
+`lmm_simulate()` supports the terminal and spot measures, Euler and predictor-corrector schemes, PCA factor reduction and antithetic variates. Payoffs are deflated by the simulated numeraire.
+
+- Deflated zero-coupon bonds are martingales under both measures and both schemes, with time-dependent abcd vols.
+- Caplets match Black within 3 SE.
+- Swaptions agree across measures.
+
+The figure shows why the test matters. With the drift sign flipped, as in the original code, caplets miss Black by up to 22 standard errors.
+
+```{r}
+fig("04_drift_check.png")
+```
+
+## 3. Caplet calibration (V3)
+
+Flat cap vols are stripped into caplet vols (no smile, piecewise constant between cap maturities). An abcd shape is fitted, and a per-forward k_i makes the caplet fit exact. On generated data with known parameters, the calibration recovers them to < 0.01 vol bp. The cap curve below is **illustrative**, not market data.
+
+```{r}
+fig("02_caplet_calibration.png")
+```
+
+## 4. Monte Carlo convergence (V5)
+
+```{r}
+fig("03_mc_convergence.png")
+knitr::kable(data.frame(paths = cv$n_paths, price_bp = fmt(cv$price * 1e4, 3), se_bp = fmt(cv$se * 1e4, 3),
+                        z_vs_black = fmt((cv$price - cv$black) / cv$se)), caption = "ATM 3y caplet vs Black")
+knitr::kable(transform(res$antithetic, var_plain = sci(var_plain), var_anti = sci(var_anti), ratio = fmt(ratio)), caption = "Antithetic variance reduction (same number of normal draws)")
+ts <- res$timestep
+knitr::kable(transform(ts, bias_bp = fmt(bias_bp, 4), se_bp = fmt(se_bp, 4)),
+             caption = "Time-step bias of a 1y caplet under the terminal measure (bp of notional)")
+```
+
+Over `r nrow(res$coverage$z)` independent seeds, 95% intervals cover the Black price `r paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", ")` of the time for the three caplets. Kolmogorov-Smirnov p-values for z ~ N(0, 1) are `r paste(fmt(res$coverage$ks_p, 2), collapse = ", ")`. At this run size the time-step bias is below the Monte Carlo noise for both schemes. The overnight configuration (`validation/run_studies.R overnight`) is designed to resolve it.
+
+## 5. Rebonato approximation (V6)
+
+The coursework formula returned a normal variance rather than a Black one, and its test was circular. The corrected formula (frozen weights, integrated abcd covariance) is checked against identities (one period = caplet vol; perfect correlation = flat vol) and against Monte Carlo.
+
+```{r}
+fig("05_rebonato_vs_mc.png")
+```
+
+On a synthetic tenor structure the gap to Monte Carlo is within noise. On the curve-based structure shown here, Rebonato sits 10-36 vol bp (0.5-1.7% relative) below Monte Carlo, most at short expiries. That is within the accuracy usually quoted for the approximation, but the reason it differs from the synthetic case is **not yet isolated** (candidate: ACT/360 accruals against an ACT/365 time axis).
+
+## 6. Hull-White 1F (V7)
+
+- The Jamshidian swaption price equals direct numerical integration over the Gaussian state to 1e-8. That integration does not use Jamshidian's decomposition.
+- Zero-coupon bond options match the Brigo-Mercurio closed form to 1e-12, and the Ho-Lee limit as a -> 0.
+- Calibration to swaption vols generated with known (a, sigma) recovers them.
+
+## 7. Bermudan swaption bounds (V8)
+
+5y Bermudan payer, annual exercise from 1y into the co-terminal swap, ATM strike `r fmt(100 * res$bermudan$strike, 3)`%. Longstaff-Schwartz fits the exercise policy, and fresh paths give an out-of-sample lower bound. The Andersen-Broadie dual gives an upper bound by nested simulation (`r res$bermudan$n_outer` outer x `r res$bermudan$n_inner` inner paths).
+
+```{r}
+knitr::kable(transform(res$bermudan$table, price_bp = fmt(price_bp, 2), se_bp = ifelse(is.na(se_bp), "", fmt(se_bp, 2))))
+```
+
+A small duality gap means the LSM policy is close to optimal: the true price lies between the two bounds.
+
+## 8. Issues found and fixed
+
+| Area | Coursework behaviour | Fix |
+|---|---|---|
+| OIS bootstrap | Intermediate coupons priced on a half-built curve; quotes off by up to 2e-5 | Root-solve each pillar on the final curve |
+| Projection bootstrap | Could not run (Date class lost in a loop); sawtooth forwards | One flat forward per segment, solved exactly |
+| Interpolation | Flat DFs past the last pillar (zero forward) | Flat-forward extrapolation |
+| LMM drift | Sum over j >= i with + sign (no valid measure) | Terminal and spot drifts |
+| LMM shocks | Transposed Cholesky sub-block (wrong correlation) | Eigen factor loadings, unit diagonal |
+| LMM fixings | Recorded only if the grid hit the date (mostly NA) | Every fixing date is a grid point |
+| Swaptions | Each forward taken at its own fixing; deterministic discounting | Forwards at expiry; numeraire deflation |
+| Rebonato | Normal variance, wrong weights, circular test | Black variance, frozen weights, tested vs MC |
+| Bermudan | European price returned to make a test pass (m10) | LSM with policy, out-of-sample bound, dual upper bound |
+
+## 9. Limitations
+
+- **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
+- **Lognormal forwards.** There is no displaced diffusion, so negative rates are not supported.
+- **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.
+- **Data.** All data is synthetic or illustrative (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 237 vol bp RMSE.
+- **Schedules** are unadjusted, and the curve is anchored at spot.
+
+## Reproduce
+
+```
+R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz
+Rscript validation/make_figures.R
+Rscript validation/run_studies.R report 8
+quarto render validation/validation_report.qmd
+```

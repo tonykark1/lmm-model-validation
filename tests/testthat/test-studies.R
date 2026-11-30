@@ -18,6 +18,14 @@ test_that("V5: interval coverage is plausible over seeds (smoke test; full run i
   expect_true(all(cov$coverage >= 0.75))
 })
 
+test_that("Rebonato gap study runs for both accrual variants (smoke test; full run is overnight)", {
+  for (acc in c("act360", "time")) {
+    g <- study_rebonato_gap(n_batches = 1L, n_paths = 2000L, expiries = 1:2, tenors = 1:2, accrual = acc)
+    expect_equal(nrow(g), 4L)
+    expect_true(all(is.finite(g$diff_bp) & g$se_bp > 0))
+  }
+})
+
 test_that("V5: time-step study returns pooled bias per scheme and step", {
   ts <- study_timestep(steps = c(1L, 4L), n_paths = 4000L, n_batches = 1L)
   expect_equal(nrow(ts), 4L)
