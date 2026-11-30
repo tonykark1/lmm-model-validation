@@ -10,6 +10,6 @@ Description: OIS and projection-curve bootstrapping, a LIBOR/forward market mode
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.2)
-Imports: stats, utils
+Imports: stats, utils, parallel
 Suggests: testthat (>= 3.0.0), yaml
 Config/testthat/edition: 2

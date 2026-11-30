@@ -12,53 +12,150 @@ lmm_fixed_leg <- function(e, b, deltas, m = 1L) {
   list(idx = idx, tau = tau)
 }
 
+# exercise value (deflated) and swap rate at exercise date e from a forward
+# matrix L (paths x N), the numeraire at e and the strike
+.berm_state <- function(L, numeraire_e, deltas, e, b, K, m) {
+  leg <- lmm_fixed_leg(e, b, deltas, m)
+  P <- .lmm_bonds(L, deltas, e, b)
+  if (b == e) P <- matrix(P, ncol = 1)
+  A <- as.numeric(P[, leg$idx - e + 1L, drop = FALSE] %*% leg$tau)
+  float <- 1 - P[, ncol(P)]
+  list(S = float / A, ex = pmax(float - K * A, 0) / numeraire_e)
+}
+
+.berm_basis <- function(S, K, scale) { x <- (S - K) / scale; cbind(1, x, x^2, x^3) }
+
 #' Bermudan payer swaption by Longstaff-Schwartz on LMM paths
 #'
 #' Exercise is allowed at the fixing dates T_fix[e], e in `ex_idx`, into the
 #' co-terminal swap over forwards e..b. All values are deflated by the
 #' simulated numeraire, so the continuation value is the conditional
 #' expectation of the deflated future cash flow. The regression uses
-#' in-the-money paths only, with basis {1, S, S^2, S^3} in the swap rate.
+#' in-the-money paths only, with basis {1, x, x^2, x^3}, x = scaled (S - K).
 #'
-#' The estimate uses the same paths for regression and valuation, so it is
-#' a slightly biased lower-bound-style estimate; see the validation report.
+#' The fitted exercise policy is returned, so it can be applied to fresh
+#' paths (an out-of-sample lower bound) or used for the Andersen-Broadie
+#' upper bound (bermudan_upper_bound_ab).
 #'
 #' @param sim output of lmm_simulate(keep_snapshots = TRUE)
 #' @param ex_idx exercise indices (increasing)
 #' @param b last forward of the underlying swap
 #' @param K strike
 #' @param m fixed coupon every m float periods
-#' @return list(price, se, exercise_share)
+#' @param policy optional policy from an earlier call; if given, no regression
+#'   is done and the policy is applied as is
+#' @return list(price, se, exercise_share, policy)
 #' @export
-price_bermudan_lsm <- function(sim, ex_idx, b, K, m = 1L) {
+price_bermudan_lsm <- function(sim, ex_idx, b, K, m = 1L, policy = NULL) {
   if (is.null(sim$snapshots)) stop("Bermudan pricing needs keep_snapshots = TRUE")
   ex_idx <- sort(as.integer(ex_idx))
+  fit <- is.null(policy)
+  if (fit) policy <- list(ex_idx = ex_idx, b = b, K = K, m = m, coef = list(), scale = list())
   n <- sim$n_paths
   cf <- rep(0, n)
   ex_time <- rep(NA_integer_, n)
   for (e in rev(ex_idx)) {
-    leg <- lmm_fixed_leg(e, b, sim$deltas, m)
-    P <- .lmm_bonds(sim$snapshots[[e]], sim$deltas, e, b)
-    if (b == e) P <- matrix(P, ncol = 1)
-    A <- as.numeric(P[, leg$idx - e + 1L, drop = FALSE] %*% leg$tau)
-    float <- 1 - P[, ncol(P)]
-    S <- float / A
-    ex_val <- pmax(float - K * A, 0) / sim$numeraire[, e]
-    itm <- which(ex_val > 0)
+    st <- .berm_state(sim$snapshots[[e]], sim$numeraire[, e], sim$deltas, e, b, K, m)
+    itm <- which(st$ex > 0)
+    key <- as.character(e)
     if (e == max(ex_idx)) {
       exercise <- itm
-    } else if (length(itm) > 10) {
-      x <- (S[itm] - K) / max(stats::sd(S[itm]), 1e-12)
-      X <- cbind(1, x, x^2, x^3)
-      coef <- qr.solve(X, cf[itm])
-      cont <- as.numeric(X %*% coef)
-      exercise <- itm[ex_val[itm] > cont]
     } else {
-      exercise <- itm[ex_val[itm] > mean(cf)]
+      if (fit) {
+        if (length(itm) > 10) {
+          sc <- max(stats::sd(st$S[itm]), 1e-12)
+          policy$coef[[key]] <- qr.solve(.berm_basis(st$S[itm], K, sc), cf[itm])
+          policy$scale[[key]] <- sc
+        } else {
+          policy$coef[[key]] <- c(mean(cf), 0, 0, 0); policy$scale[[key]] <- 1
+        }
+      }
+      cont <- as.numeric(.berm_basis(st$S[itm], K, policy$scale[[key]]) %*% policy$coef[[key]])
+      exercise <- itm[st$ex[itm] > cont]
     }
-    cf[exercise] <- ex_val[exercise]
+    cf[exercise] <- st$ex[exercise]
     ex_time[exercise] <- e
   }
   est <- .lmm_mc_estimate(sim, cf)
-  c(est, list(exercise_share = table(factor(ex_time, levels = ex_idx)) / n))
+  c(est, list(exercise_share = table(factor(ex_time, levels = ex_idx)) / n, policy = policy))
+}
+
+#' Restart the LMM at a fixing date from a given forward vector
+#'
+#' Simulates forwards e..N from time T_fix[e] (forward e is fixing now) with
+#' initial values `state` (length N - e + 1). Terminal measure only, so the
+#' inner deflated values are in the same units as the outer ones.
+#' @keywords internal
+.lmm_restart <- function(sim, e, state, n_paths, seed = NULL, steps_per_period = 2L) {
+  N <- length(sim$F0); idx <- e:N
+  lmm_simulate(state, sim$deltas[idx], sim$T_fix[idx] - sim$T_fix[e], sim$T_pay[idx] - sim$T_fix[e],
+               vol = sim$vol_inner(idx, sim$T_fix[e]), rho = sim$rho[idx, idx], n_paths = n_paths,
+               steps_per_period = steps_per_period, measure = "terminal", antithetic = TRUE,
+               P0_fix1 = 1, seed = seed)
+}
+
+#' Andersen-Broadie upper bound for a Bermudan swaption
+#'
+#' Builds the martingale from the LSM policy's value process, estimated by
+#' inner simulations restarted at every exercise date of every outer path,
+#' and returns upper = lower + E[max_k (Z_k - M_k)] (all deflated).
+#'
+#' This is the expensive part of Bermudan validation: n_outer x (number of
+#' exercise dates) inner simulations of n_inner paths each.
+#'
+#' @param sim_outer fresh outer paths (terminal measure, keep_snapshots = TRUE),
+#'   created with lmm_simulate(..., vol) where vol is stored for restarts
+#' @param policy policy from price_bermudan_lsm()
+#' @param lower lower-bound price on the same N0 scale (e.g. out-of-sample LSM)
+#' @param n_outer number of outer paths used (<= sim_outer$n_paths)
+#' @param n_inner inner paths per restart
+#' @return list(upper, gap, gap_se, n_outer, n_inner)
+#' @export
+bermudan_upper_bound_ab <- function(sim_outer, policy, lower, n_outer = 200L, n_inner = 200L,
+                                    vol, steps_per_period = 2L, seed = 1L) {
+  if (sim_outer$measure != "terminal") stop("the upper bound is implemented for the terminal measure only")
+  sim_outer$vol_inner <- function(idx, t0) {
+    if (is.function(vol)) function(t) vol(t + t0)[idx] else vol[idx]
+  }
+  ex <- policy$ex_idx; b <- policy$b; K <- policy$K; m <- policy$m
+  n_outer <- min(n_outer, sim_outer$n_paths)
+  L0 <- lower / sim_outer$N0                       # deflated time-0 value of the policy
+  # value of following the policy from exercise date e onwards, starting at the
+  # state of one outer path; `from_next` = continuation (skip exercise at e)
+  policy_value_inner <- function(p, e, from_next, s) {
+    state <- sim_outer$snapshots[[e]][p, e:length(sim_outer$F0)]
+    inner <- .lmm_restart(sim_outer, e, state, n_inner, seed = s, steps_per_period = steps_per_period)
+    later <- ex[ex > e] - e + 1L
+    if (!length(later)) return(0)
+    pol <- policy; pol$ex_idx <- later; pol$b <- b - e + 1L
+    names(pol$coef) <- as.character(as.integer(names(pol$coef)) - e + 1L)
+    names(pol$scale) <- names(pol$coef)
+    # inner numeraire is P(t, T_N) like the outer one, so deflated values add up directly;
+    # the inner price carries N0 = P(T_e, T_N) (outer numeraire at e), so divide it out
+    v <- price_bermudan_lsm(inner, later, pol$b, K, m, policy = pol)
+    v$price / inner$N0
+  }
+  gaps <- numeric(n_outer)
+  for (p in seq_len(n_outer)) {
+    M <- 0; L_prev <- L0; ex_prev <- FALSE; Q_prev <- NA_real_; best <- -Inf
+    for (k in seq_along(ex)) {
+      e <- ex[k]
+      st <- .berm_state(sim_outer$snapshots[[e]][p, , drop = FALSE], sim_outer$numeraire[p, e], sim_outer$deltas, e, b, K, m)
+      Z <- st$ex
+      Q <- if (k < length(ex)) policy_value_inner(p, e, TRUE, seed * 1e6 + p * 100 + k) else 0
+      exercise_now <- if (k == length(ex)) Z > 0 else {
+        key <- as.character(e)
+        Z > 0 && Z > as.numeric(.berm_basis(st$S, K, policy$scale[[key]]) %*% policy$coef[[key]])
+      }
+      L <- if (exercise_now) Z else Q
+      # martingale increment: L_k - L_{k-1}, minus the drift when the policy stopped at k-1
+      M <- M + (L - L_prev) - if (ex_prev) (Q_prev - L_prev) else 0
+      best <- max(best, Z - (L0 + M))       # pi_k = L_0 + M_k tracks the value process
+      L_prev <- L; ex_prev <- exercise_now; Q_prev <- Q
+    }
+    gaps[p] <- best
+  }
+  gap <- mean(gaps) * sim_outer$N0
+  list(upper = lower + gap, gap = gap, gap_se = stats::sd(gaps) / sqrt(n_outer) * sim_outer$N0,
+       n_outer = n_outer, n_inner = n_inner, gaps_deflated = gaps, N0 = sim_outer$N0)
 }

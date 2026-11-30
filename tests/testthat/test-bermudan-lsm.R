@@ -31,3 +31,20 @@ test_that("Bermudan with one exercise date equals the European", {
   expect_equal(price_bermudan_lsm(sim, 9L, 20L, K, m = 4L)$price,
                price_swaption_mc(sim, 9L, 20L, K, leg$idx, leg$tau)$price, tolerance = 1e-12)
 })
+
+test_that("V8: Andersen-Broadie upper bound brackets the price with a small gap", {
+  r <- study_bermudan_bounds(n_paths = 10000L, n_outer = 40L, n_inner = 200L)
+  tb <- setNames(r$table$price_bp, r$table$estimate)
+  se <- setNames(r$table$se_bp, r$table$estimate)
+  expect_gt(tb[["Andersen-Broadie upper bound"]], tb[["LSM out-of-sample (lower bound)"]] - 1e-9)
+  expect_gt(tb[["duality gap"]], -3 * se[["duality gap"]])          # gap is non-negative up to noise
+  expect_lt(tb[["duality gap"]], 0.05 * tb[["LSM out-of-sample (lower bound)"]])
+  expect_gt(tb[["LSM out-of-sample (lower bound)"]], tb[["max co-terminal European"]])
+})
+
+test_that("a fitted LSM policy can be re-applied to fresh paths", {
+  sim <- berm_sim()
+  fit <- price_bermudan_lsm(sim, c(5L, 9L, 13L, 17L), 20L, 0.031, m = 4L)
+  again <- price_bermudan_lsm(sim, c(5L, 9L, 13L, 17L), 20L, 0.031, m = 4L, policy = fit$policy)
+  expect_equal(again$price, fit$price, tolerance = 1e-12)   # same paths + same policy = same price
+})
