@@ -248,3 +248,39 @@ study_timestep <- function(steps = c(1L, 2L, 4L, 8L), schemes = c("euler", "pc")
                     bias_bp = agg$diff[, "m"] * 1e4, se_bp = sqrt(agg$se2[, "m"] / agg$se2[, "n"]) * 1e4)
   out[order(out$scheme, out$steps_per_period), ]
 }
+
+#' Swaption delta-hedge study (roadmap E2)
+#'
+#' Sells the 2y x 3y ATM payer swaption (annual fixed leg) of the standard
+#' fixture and delta-hedges it at the Hull-White 2000 vol and at that vol
+#' shifted by `shifts`, for each rebalancing frequency. Runs `n_batches`
+#' independent simulations per vol setup and pools them.
+#' @param n_batches independent runs per vol setup
+#' @param n_paths paths per run
+#' @param freqs rebalancing frequencies per year
+#' @param steps_per_period time steps per quarterly period (must put every
+#'   rebalancing date on the grid)
+#' @param shifts hedge-vol shifts from the Hull-White 2000 vol
+#' @param vols named list of vol setups: "abcd" (fixture, humped) and/or "flat" (20 percent)
+#' @param cores worker processes
+#' @param fx setup from study_fixture()
+#' @return named list (one per vol setup) of hedge_summary() results
+#' @export
+study_hedge <- function(n_batches = 4L, n_paths = 20000L, freqs = c(1, 2, 4, 8, 16, 32, 64),
+                        steps_per_period = 16L, shifts = c(-0.03, 0, 0.03), vols = c("abcd", "flat"),
+                        cores = 1L, fx = study_fixture()) {
+  .force_all(environment())
+  rho <- build_correlation(fx$T_fix, fx$beta)
+  out <- list()
+  for (v in vols) {
+    vol <- if (v == "abcd") fx$vol else rep(0.2, length(fx$F0))
+    leg <- lmm_fixed_leg(8L, 19L, fx$deltas, 4L)
+    hv <- swaption_vol_hw2000(fx, 8L, 19L, vol, rho, leg$idx, leg$tau, fx$P0_fix1)$vol + shifts
+    runs <- .study_map(seq_len(n_batches), function(s) {
+      hedge_swaption_backtest(fx, 8L, 19L, 4L, vol, rho, hedge_vols = hv, freqs = freqs, n_paths = n_paths,
+                              steps_per_period = steps_per_period, P0_fix1 = fx$P0_fix1, seed = 7000L + s)
+    }, cores)
+    out[[v]] <- hedge_summary(runs)
+  }
+  out
+}

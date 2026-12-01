@@ -164,3 +164,5 @@ mtext("abcd vols calibrated to the illustrative caps, beta = 0.1, 4 x 40k antith
       cex = 0.75, col = col["ink2"])
 dev.off()
 cat("written:", list.files(out), "\n")
+
+source("validation/fig_hedge.R")

@@ -102,6 +102,11 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 #'   (needed for swaptions, Bermudans and martingale tests)
 #' @param seed optional RNG seed
 #' @param beta correlation decay, used when rho is NULL
+#' @param observer optional function(t, L) called at t = 0 and after every
+#'   time step with the current forward matrix (paths x N); used by
+#'   path-dependent studies such as the hedge backtest
+#' @param horizon stop the simulation at this time; when it is finite the
+#'   function returns NULL (only the observer's side effects matter)
 #' @return list with fixings (paths x N, L_i(T_fix_i)), numeraire (paths x N,
 #'   numeraire at each T_fix), numeraire_end (at T_pay[N]), N0, snapshots,
 #'   P0_pay (model bond prices at T_pay), and the inputs
@@ -109,7 +114,8 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho = NULL, beta = 0.1,
                          n_factors = NULL, n_paths = 10000L, steps_per_period = 4L,
                          measure = c("terminal", "spot"), scheme = c("pc", "euler", "gz"),
-                         antithetic = FALSE, P0_fix1 = 1, keep_snapshots = TRUE, seed = NULL) {
+                         antithetic = FALSE, P0_fix1 = 1, keep_snapshots = TRUE, seed = NULL,
+                         observer = NULL, horizon = Inf) {
   measure <- match.arg(measure); scheme <- match.arg(scheme)
   if (scheme == "gz" && measure != "terminal") stop("the Glasserman-Zhao scheme is implemented for the terminal measure")
   N <- length(F0)
@@ -154,6 +160,7 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
     }
   }
   record(which(T_fix <= 0))
+  if (!is.null(observer)) observer(0, L)
 
   for (s in seq_len(length(grid) - 1L)) {
     t0 <- grid[s]; t1 <- grid[s + 1L]; dt <- t1 - t0
@@ -178,7 +185,10 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
       L <- L * upd
     }
     record(which(abs(T_fix - t1) < 1e-10))
+    if (!is.null(observer)) observer(t1, L)
+    if (t1 >= horizon - 1e-10) break
   }
+  if (is.finite(horizon)) return(NULL)
 
   # numeraire at each fixing date
   numeraire <- matrix(NA_real_, n_paths, N)

@@ -1,6 +1,6 @@
 # rates-lmm: a validated LIBOR market model in R
 
-An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark. **Every model is checked by an automated validation suite** of 222 checks and a reproducible [validation report](docs/validation_report.html).
+An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark. **Every model is checked by an automated validation suite** of 239 checks and a reproducible [validation report](docs/validation_report.html).
 
 The project began as CQF-style coursework spread across ten snapshot folders. Consolidating them showed that the original LMM engine, the Rebonato approximation and the Bermudan pricer were wrong, and that their tests could not detect it. This repo is the rewritten, tested version. The list of what was wrong and how it was found is part of the deliverable (see [Issues found and fixed](#issues-found-and-fixed)).
 
@@ -11,7 +11,8 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Curves | OIS bootstrap (exact repricing, log-linear DF); 3M/6M projection curves with OIS discounting |
 | LMM | Terminal and spot measures; Euler, predictor-corrector or Glasserman-Zhao (arbitrage-free) stepping; PCA factor reduction; antithetic variates; numeraire-deflated pricing |
 | Volatility | Rebonato abcd instantaneous vol with per-forward k_i; cap-to-caplet stripping |
-| Calibration | Caplets fix the vols; swaptions fix the correlation decay through the Rebonato formula |
+| Calibration | Caplets fix the vols; swaptions fix the correlation decay through the Hull-White (2000) formula (Rebonato optional) |
+| Hedging | Delta-hedge backtest of a swaption with the forward swap along LMM paths, at any rebalancing frequency and hedge vol |
 | Products | Caplets, European payer swaptions (any fixed-leg frequency), Bermudan swaptions |
 | Bermudan | Longstaff-Schwartz with a reusable exercise policy, an out-of-sample lower bound, and an Andersen-Broadie upper bound by nested simulation |
 | Benchmark | Hull-White 1F: Jamshidian swaption pricing and calibration |
@@ -27,13 +28,14 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Monte Carlo error vs paths, 1k to 1M paths | slope -0.496 (theory -0.5); antithetics cut variance 1.36-1.47x |
 | Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean; the gap is explained by frozen weights against an annual fixed leg |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
+| Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols); with a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp; duality gap 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
 ![drift check](docs/figures/04_drift_check.png)
 
-More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png).
+More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png).
 
 ## Issues found and fixed
 
@@ -51,9 +53,9 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 ## Layout
 
 ```
-R/                      package source (curves_*, vol_*, lmm_*, hw1f, bermudan_lsm, validation_studies)
+R/                      package source (curves_*, vol_*, lmm_*, hw1f, bermudan_lsm, hedge_backtest, validation_studies)
 man/                    help pages, generated from roxygen comments
-tests/testthat/         222 checks; R CMD check --as-cran is clean (about 2.5 min)
+tests/testthat/         239 checks; R CMD check --as-cran is clean (about 2.5 min)
 inst/extdata/           synthetic / illustrative data, with SOURCE.md
 validation/             report source, figure script, study runner, saved results
 docs/                   rendered validation report and figures
@@ -68,6 +70,7 @@ Rscript -e "testthat::test_dir('tests/testthat', package = 'rateslmm', load_pack
 Rscript scripts/run_all.R
 Rscript validation/make_figures.R                 # about 4 min
 Rscript validation/run_studies.R report 8         # about 2 min on 8 cores
+Rscript validation/run_hedge.R 10                 # hedge backtest, about 2 min on 10 cores
 quarto render validation/validation_report.qmd    # then move the HTML to docs/
 ```
 

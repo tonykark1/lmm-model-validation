@@ -20,7 +20,9 @@ lmm_simulate(
   antithetic = FALSE,
   P0_fix1 = 1,
   keep_snapshots = TRUE,
-  seed = NULL
+  seed = NULL,
+  observer = NULL,
+  horizon = Inf
 )
 }
 \arguments{
@@ -60,6 +62,13 @@ exact martingales on the grid at any step size; terminal measure only)}
 (needed for swaptions, Bermudans and martingale tests)}
 
 \item{seed}{optional RNG seed}
+
+\item{observer}{optional function(t, L) called at t = 0 and after every
+time step with the current forward matrix (paths x N); used by
+path-dependent studies such as the hedge backtest}
+
+\item{horizon}{stop the simulation at this time; when it is finite the
+function returns NULL (only the observer's side effects matter)}
 }
 \value{
 list with fixings (paths x N, L_i(T_fix_i)), numeraire (paths x N,

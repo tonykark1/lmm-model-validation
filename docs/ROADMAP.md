@@ -143,6 +143,14 @@ different Bermudan, with the mechanism explained.
 
 **Done when** the report has the chosen section, with a figure and a test.
 
+**Status: E2 done (2026-12-01).** Report section 8, figure 6, `tests/testthat/test-hedge.R`,
+`validation/run_hedge.R` (200k paths per setup, 2 min on 10 cores).
+- At the right vol the hedge error falls with slope -0.47 (one-forward Black case: -0.5). It
+  levels off at about 5 bp under humped vols, because a constant hedge vol cannot follow a
+  time-varying swap vol. Under flat vols there is almost no floor.
+- With the vol 3 points wrong, the mean P&L matches vega x error (about 14.4 bp). The sign is
+  near-certain at 512 rebalances (99-100% of paths), and the spread stays above the right-vol floor.
+
 ---
 
 ## Order (target: model-validation roles; E2 chosen)
