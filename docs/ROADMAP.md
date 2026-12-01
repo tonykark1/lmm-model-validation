@@ -11,7 +11,7 @@ citing them.
 | B | Swaption-approximation and discretisation study | Closes the open 10–36 vol bp Rebonato gap | 8–10 h |
 | C | RFR Forward Market Model (SOFR / €STR) | LIBOR has ceased; this is the post-LIBOR version of the model | 10–12 h |
 | D | Cross-model Bermudan: HW1F vs LMM | Classic model-risk exercise | 8 h |
-| E | Greeks (pricing roles) **or** hedge-P&L backtest (validation roles) | Shows risk, not just prices | 6 h |
+| E | Hedge-P&L backtest (chosen: validation roles) | Shows how the model behaves as a hedging tool | 6 h |
 
 **Before starting:** let the overnight run finish. A changes `lmm_simulate()`, and the running
 workers load the installed package.
@@ -132,13 +132,17 @@ different Bermudan, with the mechanism explained.
 
 ---
 
-## Suggested order and milestones
+## Order (target: model-validation roles; E2 chosen)
 
-1. **A** (foundation; small) -> milestone: "negative rates supported".
-2. **B** (closes the open item; uses the overnight results) -> milestone: "Rebonato gap explained".
-3. **C** (largest relevance gain) -> milestone: "post-LIBOR model".
-4. **D** -> milestone: "model-risk study".
-5. **E1 or E2**.
+1. **B** -> milestone: "Rebonato gap explained". It closes the open item, uses the overnight
+   results, and benchmarking an approximation against Monte Carlo is core validation work.
+2. **E2** -> milestone: "hedge-P&L backtest". Validation teams use hedge-error distributions
+   and mis-specified-vol P&L to judge a model.
+3. **D** -> milestone: "model-risk study". Same instrument, same Europeans, different Bermudan.
+4. **A** -> milestone: "negative rates supported".
+5. **C** -> milestone: "post-LIBOR model".
+
+E1 (pathwise Greeks) is dropped for now.
 
 Each milestone ends the same way: tests pass, R CMD check is clean, report re-rendered,
 README scoreboard updated, one commit.
