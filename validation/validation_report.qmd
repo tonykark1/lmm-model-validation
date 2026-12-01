@@ -53,9 +53,12 @@ sb <- data.frame(
              "1e-12 / 1e-10", "1e-10 vol; < 0.01 vol bp", "max |z| < 3.5",
              fmt(slope), paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", "),
              paste0(fmt(res$antithetic$ratio, 2), "x", collapse = ", "),
-             "within noise (synthetic); 10-36 vol bp (curve-based)", "1e-8",
+             if (!is.null(res$rebonato)) paste0(fmt(mean(res$rebonato$diff_bp), 1), " vol bp mean (curve-based); within noise (synthetic)")
+             else "within noise (synthetic); 10-36 vol bp (curve-based)", "1e-8",
              paste(fmt(bt$price_bp[bt$estimate == "duality gap"], 2), "+/-", fmt(bt$se_bp[bt$estimate == "duality gap"], 2), "bp")),
-  Status = c("pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass / open item", "pass", "pass"))
+  Status = c("pass", "pass", "pass", "pass", "pass", "pass",
+             if (min(res$coverage$coverage) < 0.945) "pass, slightly low (section 4)" else "pass",
+             "pass", "open item (section 5)", "pass", "pass"))
 knitr::kable(sb)
 ```
 
@@ -105,7 +108,22 @@ knitr::kable(transform(ts, bias_bp = fmt(bias_bp, 4), se_bp = fmt(se_bp, 4)),
              caption = "Time-step bias of a 1y caplet under the terminal measure (bp of notional)")
 ```
 
-Over `r nrow(res$coverage$z)` independent seeds, 95% intervals cover the Black price `r paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", ")` of the time for the three caplets. Kolmogorov-Smirnov p-values for z ~ N(0, 1) are `r paste(fmt(res$coverage$ks_p, 2), collapse = ", ")`. At this run size the time-step bias is below the Monte Carlo noise for both schemes. The overnight configuration (`validation/run_studies.R overnight`) is designed to resolve it.
+Over `r nrow(res$coverage$z)` independent seeds, 95% intervals cover the Black price `r paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", ")` of the time for the three caplets. Kolmogorov-Smirnov p-values for z ~ N(0, 1) are `r paste(fmt(res$coverage$ks_p, 2), collapse = ", ")`.
+
+```{r bias-note, results = "asis"}
+last <- tail(cv, 1); z_last <- (last$price - last$black) / last$se
+ts1 <- ts[ts$steps_per_period == 1, ]
+if (res$meta$size == "overnight") {
+  cat(sprintf(paste0(
+    "**Findings from the overnight run.**\n\n",
+    "- *Time-step bias.* At one step per period it is significant: Euler %s bp (%s SE), predictor-corrector %s bp (%s SE). From two steps per period on, both schemes are within noise. Predictor-corrector removes about a fifth of the one-step bias.\n",
+    "- *Residual caplet bias.* At %s paths the 3y caplet sits %s bp below Black (z = %s). This is about %s%% of the price, and it agrees with coverage slightly under 95%%. The likely cause is that each time step uses the vol at the step's midpoint instead of the exact integrated variance; the drift is not the suspect, because the martingale tests pass. The fix (exact per-step variance) is on the roadmap, item B.\n"),
+    format(ts1$bias_bp[ts1$scheme == "euler"], digits = 2), fmt(ts1$bias_bp[ts1$scheme == "euler"] / ts1$se_bp[ts1$scheme == "euler"], 1),
+    format(ts1$bias_bp[ts1$scheme == "pc"], digits = 2), fmt(ts1$bias_bp[ts1$scheme == "pc"] / ts1$se_bp[ts1$scheme == "pc"], 1),
+    format(last$n_paths, big.mark = ","), fmt(abs(last$price - last$black) * 1e4, 3), fmt(z_last, 1),
+    fmt(100 * abs(last$price - last$black) / last$black, 1)))
+} else cat("At this run size the time-step bias is below the Monte Carlo noise; the overnight configuration resolves it.\n")
+```
 
 ## 5. Rebonato approximation (V6)
 
@@ -115,7 +133,25 @@ The coursework formula returned a normal variance rather than a Black one, and i
 fig("05_rebonato_vs_mc.png")
 ```
 
-On a synthetic tenor structure the gap to Monte Carlo is within noise. On the curve-based structure shown here, Rebonato sits 10-36 vol bp (0.5-1.7% relative) below Monte Carlo, most at short expiries. That is within the accuracy usually quoted for the approximation, but the reason it differs from the synthetic case is **not yet isolated** (candidate: ACT/360 accruals against an ACT/365 time axis).
+On a synthetic tenor structure the gap to Monte Carlo is within noise. On the curve-based structure shown here, Rebonato sits below Monte Carlo, most at short expiries.
+
+```{r rebonato-overnight, results = "asis"}
+if (!is.null(res$rebonato)) {
+  rb <- res$rebonato
+  m <- aggregate(cbind(diff_bp, se_bp) ~ accrual, rb, mean)
+  cat(sprintf(paste0(
+    "The overnight run pooled %s paths per swaption over the 5x5 grid. The mean gap is %s vol bp (cell SE about %s) ",
+    "with ACT/360 accruals, and %s vol bp with accruals replaced by ACT/365 period lengths. **The day-count hypothesis is ",
+    "rejected**: changing the accruals moves the gap by %s vol bp. The gap is real and significant, at about 1-1.5%% of the vol. ",
+    "Its cause is still open (candidates: the 2-day first period, the steeper forward curve, and the stepwise k_i), ",
+    "and roadmap item B compares Rebonato with the Hull-White (2000) refinement to explain it.\n\n"),
+    format(4e6, big.mark = ",", scientific = FALSE), fmt(m$diff_bp[m$accrual == "act360"], 1), fmt(m$se_bp[m$accrual == "act360"], 1),
+    fmt(m$diff_bp[m$accrual == "time"], 1), fmt(abs(diff(m$diff_bp)), 2)))
+  wide <- reshape(rb[rb$accrual == "act360", c("expiry", "tenor", "diff_bp")], idvar = "expiry", timevar = "tenor", direction = "wide")
+  names(wide) <- c("expiry \\ tenor", paste0(sort(unique(rb$tenor)), "y"))
+  print(knitr::kable(wide, digits = 1, row.names = FALSE, caption = "Rebonato minus MC (vol bp), 4M paths per cell, ACT/360 accruals"))
+} else cat("That is within the usual accuracy of the approximation; its cause is not yet isolated.\n")
+```
 
 ## 6. Hull-White 1F (V7)
 

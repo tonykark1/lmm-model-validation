@@ -23,11 +23,11 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | OIS / projection quotes reprice on the final curve | 1.8e-12 bp / exact |
 | Deflated bonds are martingales (2 measures x 2 schemes, time-dependent vol) | all z-scores within 3.5 SE |
 | Terminal vs spot measure prices agree | within 3 SE |
-| Caplets: Monte Carlo vs Black | within 3 SE; 95% intervals cover 96-98% over 100 seeds |
-| Monte Carlo error vs paths | slope -0.47 (theory -0.5); antithetics cut variance 1.3-1.5x |
-| Rebonato swaption vol vs Monte Carlo | within noise on a synthetic structure; 10-36 vol bp gap on the curve-based one (open item) |
+| Caplets: Monte Carlo vs Black | within 3 SE; 95% intervals cover 93-94% over 500 seeds (small residual bias, see below) |
+| Monte Carlo error vs paths, 1k to 1M paths | slope -0.496 (theory -0.5); antithetics cut variance 1.36-1.47x |
+| Rebonato swaption vol vs Monte Carlo | within noise on a synthetic structure; ~20 vol bp gap (1-1.5%) on the curve-based one, significant at 4M paths; day-count cause ruled out (open item) |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
-| Bermudan 5y annual ATM: lower / upper bound | 150.3 / 152.1 bp; duality gap 1.8 +/- 0.3 bp |
+| Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp; duality gap 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
@@ -71,22 +71,19 @@ Rscript validation/run_studies.R report 8         # about 2 min on 8 cores
 quarto render validation/validation_report.qmd    # then move the HTML to docs/
 ```
 
-### Overnight reference run (prepared, not yet run)
+### Overnight reference run
 
-`Rscript validation/run_studies.R overnight 10` runs the same studies at reference size. It saves
-`validation/results/overnight.rds` after each study, and the report picks that file up automatically.
+`Rscript validation/run_studies.R overnight 10` runs the studies at reference size. It took 1 h 47 min on
+10 cores and saved `validation/results/overnight.rds`, which the report uses when present. What it showed
+beyond the report-size run:
 
-| Study | Overnight size | Aim |
-|---|---|---|
-| MC convergence | up to ~1M paths | the 1/sqrt(N) law over three decades |
-| Interval coverage | 500 seeds | test the 3-SE test limits with numbers |
-| Antithetics | 40 seeds x 40k paths | stable variance-reduction factors |
-| Time-step bias | Euler vs PC, 1-32 steps, 100 x 40k paths each | resolve the bias the report-size run cannot |
-| Bermudan bounds | 20k outer x 2k inner | duality gap to about 0.1 bp |
-| Rebonato gap | 4M paths per swaption, ACT/360 vs ACT/365 accruals | explain or confirm the 10-36 vol bp gap |
-
-Estimated at 2.5-3.5 hours on 10 cores, scaled from the report-size timings (not yet measured).
-Memory stays under about 1 GB per worker.
+- **Time-step bias** is significant at one step per period (Euler 4.2 SE, predictor-corrector 3.4 SE),
+  and within noise from two steps on.
+- **A residual caplet bias** of 0.044 bp (0.4% of price, z = -2.4) shows up at 1M paths. This matches
+  93-94% interval coverage. The likely cause is midpoint vol per time step instead of exact integrated
+  variance (roadmap item B).
+- **The Rebonato gap** (~20 vol bp) is real. Replacing ACT/360 accruals with ACT/365 periods moves it
+  by only 0.3 vol bp, so the day-count explanation is rejected.
 
 ## Limitations
 

@@ -2210,14 +2210,14 @@ vertical-align: -.125em;
 
 <section id="summary" class="level2">
 <h2 class="anchored" data-anchor-id="summary">Summary</h2>
-<p>This report validates an R package for interest-rate modelling. It was built by consolidating ten coursework snapshots, and in that process the original LMM engine, the Rebonato approximation and the Bermudan pricer were found to be wrong and were rewritten. Every number below is produced by code in the repository. The study results come from <strong>report.rds</strong> (size <em>report</em>, 8 cores).</p>
+<p>This report validates an R package for interest-rate modelling. It was built by consolidating ten coursework snapshots, and in that process the original LMM engine, the Rebonato approximation and the Bermudan pricer were found to be wrong and were rewritten. Every number below is produced by code in the repository. The study results come from <strong>overnight.rds</strong> (size <em>overnight</em>, 10 cores).</p>
 <div class="cell">
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
 <colgroup>
-<col style="width: 45%">
-<col style="width: 41%">
-<col style="width: 13%">
+<col style="width: 39%">
+<col style="width: 39%">
+<col style="width: 20%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -2254,23 +2254,23 @@ vertical-align: -.125em;
 </tr>
 <tr class="even">
 <td style="text-align: left;">V5 MC standard error slope</td>
-<td style="text-align: left;">-0.47</td>
+<td style="text-align: left;">-0.50</td>
 <td style="text-align: left;">pass</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">V5 95% interval coverage (caplets)</td>
-<td style="text-align: left;">96%, 98%, 96%</td>
-<td style="text-align: left;">pass</td>
+<td style="text-align: left;">93%, 94%, 94%</td>
+<td style="text-align: left;">pass, slightly low (section 4)</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">V5 Antithetic variance reduction</td>
-<td style="text-align: left;">1.34x, 1.52x</td>
+<td style="text-align: left;">1.36x, 1.47x</td>
 <td style="text-align: left;">pass</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">V6 Rebonato vs LMM Monte Carlo</td>
-<td style="text-align: left;">within noise (synthetic); 10-36 vol bp (curve-based)</td>
-<td style="text-align: left;">pass / open item</td>
+<td style="text-align: left;">-20.1 vol bp mean (curve-based); within noise (synthetic)</td>
+<td style="text-align: left;">open item (section 5)</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">V7 HW1F Jamshidian vs direct integration</td>
@@ -2279,7 +2279,7 @@ vertical-align: -.125em;
 </tr>
 <tr class="odd">
 <td style="text-align: left;">V8 Bermudan duality gap (Andersen-Broadie)</td>
-<td style="text-align: left;">1.77 +/- 0.32 bp</td>
+<td style="text-align: left;">1.47 +/- 0.04 bp</td>
 <td style="text-align: left;">pass</td>
 </tr>
 </tbody>
@@ -2357,52 +2357,70 @@ vertical-align: -.125em;
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: right;">500</td>
-<td style="text-align: left;">9.145</td>
-<td style="text-align: left;">0.713</td>
-<td style="text-align: left;">-2.94</td>
-</tr>
-<tr class="even">
 <td style="text-align: right;">1000</td>
 <td style="text-align: left;">10.328</td>
 <td style="text-align: left;">0.561</td>
 <td style="text-align: left;">-1.63</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td style="text-align: right;">2000</td>
 <td style="text-align: left;">10.926</td>
 <td style="text-align: left;">0.402</td>
 <td style="text-align: left;">-0.79</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td style="text-align: right;">4000</td>
 <td style="text-align: left;">10.905</td>
 <td style="text-align: left;">0.296</td>
 <td style="text-align: left;">-1.14</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td style="text-align: right;">8000</td>
 <td style="text-align: left;">11.584</td>
 <td style="text-align: left;">0.214</td>
 <td style="text-align: left;">1.58</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td style="text-align: right;">16000</td>
 <td style="text-align: left;">11.368</td>
 <td style="text-align: left;">0.150</td>
 <td style="text-align: left;">0.83</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td style="text-align: right;">32000</td>
 <td style="text-align: left;">11.194</td>
 <td style="text-align: left;">0.104</td>
 <td style="text-align: left;">-0.48</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td style="text-align: right;">64000</td>
 <td style="text-align: left;">11.184</td>
 <td style="text-align: left;">0.074</td>
 <td style="text-align: left;">-0.81</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">128000</td>
+<td style="text-align: left;">11.196</td>
+<td style="text-align: left;">0.052</td>
+<td style="text-align: left;">-0.91</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">256000</td>
+<td style="text-align: left;">11.197</td>
+<td style="text-align: left;">0.037</td>
+<td style="text-align: left;">-1.27</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">512000</td>
+<td style="text-align: left;">11.191</td>
+<td style="text-align: left;">0.026</td>
+<td style="text-align: left;">-2.01</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">1024000</td>
+<td style="text-align: left;">11.200</td>
+<td style="text-align: left;">0.018</td>
+<td style="text-align: left;">-2.37</td>
 </tr>
 </tbody>
 </table>
@@ -2421,15 +2439,15 @@ vertical-align: -.125em;
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">caplet 3y</td>
-<td style="text-align: left;">6.0e-10</td>
-<td style="text-align: left;">4.5e-10</td>
-<td style="text-align: left;">1.34</td>
+<td style="text-align: left;">1.2e-10</td>
+<td style="text-align: left;">8.8e-11</td>
+<td style="text-align: left;">1.36</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">swaption 2x3</td>
-<td style="text-align: left;">3.9e-08</td>
-<td style="text-align: left;">2.6e-08</td>
-<td style="text-align: left;">1.52</td>
+<td style="text-align: left;">7.7e-09</td>
+<td style="text-align: left;">5.2e-09</td>
+<td style="text-align: left;">1.47</td>
 </tr>
 </tbody>
 </table>
@@ -2452,71 +2470,108 @@ vertical-align: -.125em;
 <td style="text-align: left;">1</td>
 <td style="text-align: left;">euler</td>
 <td style="text-align: right;">1</td>
-<td style="text-align: right;">0.25000</td>
-<td style="text-align: left;">0.0233</td>
-<td style="text-align: left;">0.0238</td>
+<td style="text-align: right;">0.2500000</td>
+<td style="text-align: left;">0.0201</td>
+<td style="text-align: left;">0.0048</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">3</td>
 <td style="text-align: left;">euler</td>
 <td style="text-align: right;">2</td>
-<td style="text-align: right;">0.12500</td>
-<td style="text-align: left;">0.0111</td>
-<td style="text-align: left;">0.0236</td>
+<td style="text-align: right;">0.1250000</td>
+<td style="text-align: left;">0.0052</td>
+<td style="text-align: left;">0.0047</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">5</td>
 <td style="text-align: left;">euler</td>
 <td style="text-align: right;">4</td>
-<td style="text-align: right;">0.06250</td>
-<td style="text-align: left;">0.0027</td>
-<td style="text-align: left;">0.0237</td>
+<td style="text-align: right;">0.0625000</td>
+<td style="text-align: left;">0.0035</td>
+<td style="text-align: left;">0.0047</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">7</td>
 <td style="text-align: left;">euler</td>
 <td style="text-align: right;">8</td>
-<td style="text-align: right;">0.03125</td>
-<td style="text-align: left;">0.0159</td>
-<td style="text-align: left;">0.0238</td>
+<td style="text-align: right;">0.0312500</td>
+<td style="text-align: left;">0.0022</td>
+<td style="text-align: left;">0.0047</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">9</td>
+<td style="text-align: left;">euler</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">0.0156250</td>
+<td style="text-align: left;">0.0037</td>
+<td style="text-align: left;">0.0047</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">11</td>
+<td style="text-align: left;">euler</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">0.0078125</td>
+<td style="text-align: left;">-0.0038</td>
+<td style="text-align: left;">0.0047</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">2</td>
 <td style="text-align: left;">pc</td>
 <td style="text-align: right;">1</td>
-<td style="text-align: right;">0.25000</td>
-<td style="text-align: left;">0.0192</td>
-<td style="text-align: left;">0.0238</td>
+<td style="text-align: right;">0.2500000</td>
+<td style="text-align: left;">0.0160</td>
+<td style="text-align: left;">0.0047</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">4</td>
 <td style="text-align: left;">pc</td>
 <td style="text-align: right;">2</td>
-<td style="text-align: right;">0.12500</td>
-<td style="text-align: left;">0.0091</td>
-<td style="text-align: left;">0.0236</td>
+<td style="text-align: right;">0.1250000</td>
+<td style="text-align: left;">0.0031</td>
+<td style="text-align: left;">0.0047</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">6</td>
 <td style="text-align: left;">pc</td>
 <td style="text-align: right;">4</td>
-<td style="text-align: right;">0.06250</td>
-<td style="text-align: left;">0.0017</td>
-<td style="text-align: left;">0.0237</td>
+<td style="text-align: right;">0.0625000</td>
+<td style="text-align: left;">0.0025</td>
+<td style="text-align: left;">0.0047</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">8</td>
 <td style="text-align: left;">pc</td>
 <td style="text-align: right;">8</td>
-<td style="text-align: right;">0.03125</td>
-<td style="text-align: left;">0.0154</td>
-<td style="text-align: left;">0.0238</td>
+<td style="text-align: right;">0.0312500</td>
+<td style="text-align: left;">0.0017</td>
+<td style="text-align: left;">0.0047</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">10</td>
+<td style="text-align: left;">pc</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">0.0156250</td>
+<td style="text-align: left;">0.0034</td>
+<td style="text-align: left;">0.0047</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">12</td>
+<td style="text-align: left;">pc</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">0.0078125</td>
+<td style="text-align: left;">-0.0039</td>
+<td style="text-align: left;">0.0047</td>
 </tr>
 </tbody>
 </table>
 </div>
 </div>
-<p>Over 100 independent seeds, 95% intervals cover the Black price 96%, 98%, 96% of the time for the three caplets. Kolmogorov-Smirnov p-values for z ~ N(0, 1) are 0.23, 0.47, 0.89. At this run size the time-step bias is below the Monte Carlo noise for both schemes. The overnight configuration (<code>validation/run_studies.R overnight</code>) is designed to resolve it.</p>
+<p>Over 500 independent seeds, 95% intervals cover the Black price 93%, 94%, 94% of the time for the three caplets. Kolmogorov-Smirnov p-values for z ~ N(0, 1) are 0.72, 0.65, 0.69.</p>
+<p><strong>Findings from the overnight run.</strong></p>
+<ul>
+<li><em>Time-step bias.</em> At one step per period it is significant: Euler 0.02 bp (4.2 SE), predictor-corrector 0.016 bp (3.4 SE). From two steps per period on, both schemes are within noise. Predictor-corrector removes about a fifth of the one-step bias.</li>
+<li><em>Residual caplet bias.</em> At 1,024,000 paths the 3y caplet sits 0.044 bp below Black (z = -2.4). This is about 0.4% of the price, and it agrees with coverage slightly under 95%. The likely cause is that each time step uses the vol at the step’s midpoint instead of the exact integrated variance; the drift is not the suspect, because the martingale tests pass. The fix (exact per-step variance) is on the roadmap, item B.</li>
+</ul>
 </section>
 <section id="rebonato-approximation-v6" class="level2">
 <h2 class="anchored" data-anchor-id="rebonato-approximation-v6">5. Rebonato approximation (V6)</h2>
@@ -2530,7 +2585,63 @@ vertical-align: -.125em;
 </div>
 </div>
 </div>
-<p>On a synthetic tenor structure the gap to Monte Carlo is within noise. On the curve-based structure shown here, Rebonato sits 10-36 vol bp (0.5-1.7% relative) below Monte Carlo, most at short expiries. That is within the accuracy usually quoted for the approximation, but the reason it differs from the synthetic case is <strong>not yet isolated</strong> (candidate: ACT/360 accruals against an ACT/365 time axis).</p>
+<p>On a synthetic tenor structure the gap to Monte Carlo is within noise. On the curve-based structure shown here, Rebonato sits below Monte Carlo, most at short expiries.</p>
+<p>The overnight run pooled 4,000,000 paths per swaption over the 5x5 grid. The mean gap is -20.2 vol bp (cell SE about 1.2) with ACT/360 accruals, and -20.0 vol bp with accruals replaced by ACT/365 period lengths. <strong>The day-count hypothesis is rejected</strong>: changing the accruals moves the gap by 0.28 vol bp. The gap is real and significant, at about 1-1.5% of the vol. Its cause is still open (candidates: the 2-day first period, the steeper forward curve, and the stepwise k_i), and roadmap item B compares Rebonato with the Hull-White (2000) refinement to explain it.</p>
+<table class="caption-top table">
+<caption>Rebonato minus MC (vol bp), 4M paths per cell, ACT/360 accruals</caption>
+<thead>
+<tr class="header">
+<th style="text-align: right;">expiry  tenor</th>
+<th style="text-align: right;">1y</th>
+<th style="text-align: right;">2y</th>
+<th style="text-align: right;">3y</th>
+<th style="text-align: right;">4y</th>
+<th style="text-align: right;">5y</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">-29.8</td>
+<td style="text-align: right;">-25.1</td>
+<td style="text-align: right;">-21.4</td>
+<td style="text-align: right;">-19.4</td>
+<td style="text-align: right;">-18.1</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">-28.1</td>
+<td style="text-align: right;">-23.6</td>
+<td style="text-align: right;">-20.9</td>
+<td style="text-align: right;">-19.5</td>
+<td style="text-align: right;">-18.5</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">-22.4</td>
+<td style="text-align: right;">-19.2</td>
+<td style="text-align: right;">-17.7</td>
+<td style="text-align: right;">-16.9</td>
+<td style="text-align: right;">-16.0</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">-21.4</td>
+<td style="text-align: right;">-19.8</td>
+<td style="text-align: right;">-18.7</td>
+<td style="text-align: right;">-17.6</td>
+<td style="text-align: right;">-17.0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">-21.7</td>
+<td style="text-align: right;">-20.1</td>
+<td style="text-align: right;">-18.5</td>
+<td style="text-align: right;">-17.6</td>
+<td style="text-align: right;">-17.1</td>
+</tr>
+</tbody>
+</table>
 </section>
 <section id="hull-white-1f-v7" class="level2">
 <h2 class="anchored" data-anchor-id="hull-white-1f-v7">6. Hull-White 1F (V7)</h2>
@@ -2542,7 +2653,7 @@ vertical-align: -.125em;
 </section>
 <section id="bermudan-swaption-bounds-v8" class="level2">
 <h2 class="anchored" data-anchor-id="bermudan-swaption-bounds-v8">7. Bermudan swaption bounds (V8)</h2>
-<p>5y Bermudan payer, annual exercise from 1y into the co-terminal swap, ATM strike 3.154%. Longstaff-Schwartz fits the exercise policy, and fresh paths give an out-of-sample lower bound. The Andersen-Broadie dual gives an upper bound by nested simulation (400 outer x 400 inner paths).</p>
+<p>5y Bermudan payer, annual exercise from 1y into the co-terminal swap, ATM strike 3.154%. Longstaff-Schwartz fits the exercise policy, and fresh paths give an out-of-sample lower bound. The Andersen-Broadie dual gives an upper bound by nested simulation (20000 outer x 2000 inner paths).</p>
 <div class="cell">
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
@@ -2556,28 +2667,28 @@ vertical-align: -.125em;
 <tbody>
 <tr class="odd">
 <td style="text-align: left;">LSM in-sample</td>
-<td style="text-align: left;">149.20</td>
-<td style="text-align: left;">0.91</td>
+<td style="text-align: left;">150.22</td>
+<td style="text-align: left;">0.42</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">LSM out-of-sample (lower bound)</td>
-<td style="text-align: left;">150.34</td>
-<td style="text-align: left;">0.92</td>
+<td style="text-align: left;">150.80</td>
+<td style="text-align: left;">0.42</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">max co-terminal European</td>
-<td style="text-align: left;">114.52</td>
+<td style="text-align: left;">112.56</td>
 <td style="text-align: left;"></td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">duality gap</td>
-<td style="text-align: left;">1.77</td>
-<td style="text-align: left;">0.32</td>
+<td style="text-align: left;">1.47</td>
+<td style="text-align: left;">0.04</td>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Andersen-Broadie upper bound</td>
-<td style="text-align: left;">152.11</td>
-<td style="text-align: left;">0.97</td>
+<td style="text-align: left;">152.27</td>
+<td style="text-align: left;">0.42</td>
 </tr>
 </tbody>
 </table>
