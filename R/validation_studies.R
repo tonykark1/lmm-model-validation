@@ -8,6 +8,7 @@
 NULL
 
 #' Standard study setup: 5y quarterly LMM, humped abcd vols, beta = 0.1
+#' @param N number of quarterly forwards
 #' @export
 study_fixture <- function(N = 20L) {
   T_fix <- 0.25 * seq_len(N)
@@ -34,6 +35,13 @@ study_fixture <- function(N = 20L) {
 #' swaptions. With `accrual = "time"` the ACT/360 accruals are replaced by
 #' the ACT/365 period lengths T_pay - T_fix, to test whether the day-count
 #' mismatch explains the gap seen in figure 5.
+#' @param n_batches independent 40k-path runs to pool
+#' @param n_paths paths per run
+#' @param expiries,tenors grid in years
+#' @param accrual "act360" (as bootstrapped) or "time" (ACT/365 period lengths)
+#' @param steps_per_period time steps per period
+#' @param beta correlation decay
+#' @param cores worker processes
 #' @return data.frame(expiry, tenor, rebonato, mc, diff_bp, se_bp, accrual)
 #' @export
 study_rebonato_gap <- function(n_batches = 4L, n_paths = 40000L, expiries = 1:5, tenors = 1:5,
@@ -88,6 +96,8 @@ study_rebonato_gap <- function(n_batches = 4L, n_paths = 40000L, expiries = 1:5,
 #' Outer paths are split into chunks across cores.
 #' @param n_paths paths for the regression and for the lower bound
 #' @param n_outer,n_inner nested simulation sizes (n_inner = 0 skips the upper bound)
+#' @param cores worker processes
+#' @param fx setup from study_fixture()
 #' @return list(table = data.frame of estimates, european_max)
 #' @export
 study_bermudan_bounds <- function(n_paths = 20000L, n_outer = 200L, n_inner = 200L, cores = 1L,
@@ -132,6 +142,11 @@ study_bermudan_bounds <- function(n_paths = 20000L, n_outer = 200L, n_inner = 20
 }
 
 #' Price and standard error of an ATM caplet against path count
+#' @param ns path counts
+#' @param i caplet index
+#' @param seed RNG seed
+#' @param cores worker processes (1 = sequential)
+#' @param fx setup from study_fixture()
 #' @return data.frame(n_paths, price, se, black)
 #' @export
 study_convergence <- function(ns = c(500, 1000, 2000, 4000, 8000, 16000, 32000),
@@ -146,10 +161,16 @@ study_convergence <- function(ns = c(500, 1000, 2000, 4000, 8000, 16000, 32000),
   do.call(rbind, rows)
 }
 
-#' Coverage of the 95% interval over independent seeds
+#' Coverage of the 95\% interval over independent seeds
 #'
 #' For several caplets, the share of seeds whose interval price +/- 1.96 SE
 #' contains the Black price (exact for caplets up to time discretisation).
+#' @param n_seeds number of independent seeds
+#' @param n_paths paths per seed
+#' @param caplets caplet indices
+#' @param steps_per_period time steps per period
+#' @param cores worker processes
+#' @param fx setup from study_fixture()
 #' @return list(z = seeds x caplets matrix of (MC - Black)/SE, coverage, ks_p)
 #' @export
 study_coverage <- function(n_seeds = 50L, n_paths = 4000L, caplets = c(4L, 12L, 20L),
@@ -171,6 +192,10 @@ study_coverage <- function(n_seeds = 50L, n_paths = 4000L, caplets = c(4L, 12L, 
 #'
 #' Same total number of normal draws: plain MC with n paths vs antithetic with
 #' n/2 pairs. Ratio > 1 means antithetics help.
+#' @param n_paths paths per run
+#' @param n_seeds number of seeds
+#' @param cores worker processes
+#' @param fx setup from study_fixture()
 #' @return data.frame(instrument, var_plain, var_anti, ratio)
 #' @export
 study_antithetic <- function(n_paths = 8000L, n_seeds = 5L, cores = 1L, fx = study_fixture()) {
@@ -193,6 +218,13 @@ study_antithetic <- function(n_paths = 8000L, n_seeds = 5L, cores = 1L, fx = stu
 #' Long-dated caplets under the terminal measure carry the full drift, so
 #' their bias against Black isolates the discretisation error. Batches are
 #' pooled per (scheme, steps); the bias is reported with its pooled SE.
+#' @param steps steps per period to compare
+#' @param schemes discretisation schemes
+#' @param n_paths paths per batch
+#' @param n_batches batches per (scheme, steps)
+#' @param i caplet index
+#' @param cores worker processes
+#' @param fx setup from study_fixture()
 #' @return data.frame(scheme, steps_per_period, dt, bias_bp, se_bp)
 #' @export
 study_timestep <- function(steps = c(1L, 2L, 4L, 8L), schemes = c("euler", "pc"), n_paths = 20000L,

@@ -3,11 +3,13 @@
 #' Stores and interpolates ATM Black vols for swaptions defined by expiry and tenor.
 #' Expects a data.frame with columns: expiry, tenor, vol
 #'  - expiry, tenor as tenor strings like "1Y","2Y","6M","5Y"
-#'  - vol as decimal (e.g., 0.20 for 20%)
+#'  - vol as decimal (e.g., 0.20 for 20 percent)
 #' Provides:
 #'  - parse to Date-based expiries relative to valuation_date
 #'  - grid accessors and simple bilinear interpolation on year fractions
 #'
+#' @param quotes data.frame(expiry, tenor, vol)
+#' @param valuation_date Date
 #' @export
 build_atm_surface <- function(quotes, valuation_date) {
   if (!is.data.frame(quotes) || !all(c("expiry","tenor","vol") %in% names(quotes))) stop("quotes need expiry, tenor, vol")
@@ -26,6 +28,9 @@ build_atm_surface <- function(quotes, valuation_date) {
 }
 
 #' Bilinear interpolation of vol on (expiry_tau, tenor_tau)
+#' @param surf object from build_atm_surface()
+#' @param expiry_date option expiry Date
+#' @param tenor_end_date swap end Date
 #' @export
 atm_vol <- function(surf, expiry_date, tenor_end_date) {
   stopifnot(inherits(surf, "atm_surface"))

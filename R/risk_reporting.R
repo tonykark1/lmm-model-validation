@@ -1,5 +1,15 @@
-#' Simple risk reporting helpers: compute Greeks and scenario P&L tables
+#' Black risk tables and curve-scenario P&L
 #'
+#' Price and Greeks tables for a caplet and a payer swaption, and the P&L of a
+#' swaption under parallel, twist or butterfly OIS bumps (annuity revalued,
+#' forward, strike and vol held fixed).
+#'
+#' @param F,K,vol,tau,DF,delta caplet inputs, as in caplet_black_price_greeks()
+#' @param A,A_base swaption annuity (base case)
+#' @param ois_curve unused, kept for compatibility
+#' @param discount_curve object from ois_bootstrap()
+#' @param shape bump shape: parallel, twist or butterfly
+#' @param magnitude_bp bump size in bp
 #' @export
 risk_table_caplet_black <- function(F, K, vol, tau, DF, delta, ois_curve=NULL) {
   g <- caplet_black_price_greeks(F,K,vol,tau,DF,delta)
@@ -10,6 +20,7 @@ risk_table_caplet_black <- function(F, K, vol, tau, DF, delta, ois_curve=NULL) {
   )
 }
 
+#' @rdname risk_table_caplet_black
 #' @export
 risk_table_swaption_black <- function(A, F, K, vol, tau) {
   g <- swaption_black_price_greeks(A,F,K,vol,tau)
@@ -20,8 +31,7 @@ risk_table_swaption_black <- function(A, F, K, vol, tau) {
   )
 }
 
-#' Scenario P&L for a Black swaption w.r.t. OIS curve bumps (affects A via DFs)
-#' We keep F,K,vol,tau fixed for this simple report.
+#' @rdname risk_table_caplet_black
 #' @export
 scenario_pnl_swaption_black <- function(A_base, F, K, vol, tau, discount_curve, shape=c("parallel","twist","butterfly"), magnitude_bp=10) {
   base <- swaption_black_price_greeks(A_base,F,K,vol,tau)$price

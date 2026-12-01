@@ -2,6 +2,9 @@
 #'
 #' Fixed coupons every `m` float periods, counted back from the end `b`;
 #' each fixed accrual is the sum of the float accruals it covers.
+#' @param e,b first and last forward of the swap
+#' @param deltas float accruals
+#' @param m float periods per fixed coupon
 #' @return list(idx = payment indices, tau = accruals)
 #' @export
 lmm_fixed_leg <- function(e, b, deltas, m = 1L) {
@@ -31,7 +34,7 @@ lmm_fixed_leg <- function(e, b, deltas, m = 1L) {
 #' co-terminal swap over forwards e..b. All values are deflated by the
 #' simulated numeraire, so the continuation value is the conditional
 #' expectation of the deflated future cash flow. The regression uses
-#' in-the-money paths only, with basis {1, x, x^2, x^3}, x = scaled (S - K).
+#' in-the-money paths only, with basis (1, x, x^2, x^3), x = scaled (S - K).
 #'
 #' The fitted exercise policy is returned, so it can be applied to fresh
 #' paths (an out-of-sample lower bound) or used for the Andersen-Broadie
@@ -109,6 +112,9 @@ price_bermudan_lsm <- function(sim, ex_idx, b, K, m = 1L, policy = NULL) {
 #' @param lower lower-bound price on the same N0 scale (e.g. out-of-sample LSM)
 #' @param n_outer number of outer paths used (<= sim_outer$n_paths)
 #' @param n_inner inner paths per restart
+#' @param vol the vol argument used for the outer simulation (vector or function)
+#' @param steps_per_period time steps per period in the inner simulations
+#' @param seed base seed for the inner simulations
 #' @return list(upper, gap, gap_se, n_outer, n_inner)
 #' @export
 bermudan_upper_bound_ab <- function(sim_outer, policy, lower, n_outer = 200L, n_inner = 200L,

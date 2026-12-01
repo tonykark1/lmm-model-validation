@@ -3,14 +3,18 @@
 #' sigma(tau) = (a + b tau) exp(-c tau) + d, with tau = time to fixing.
 #' Forward i has sigma_i(t) = k_i * sigma(T_fix[i] - t) for t < T_fix[i].
 #' Admissible parameters: c > 0, d > 0, a + d > 0.
+#' @param tau time to fixing (years)
+#' @param a,b,c,d abcd parameters
 #' @export
 abcd_vol <- function(tau, a, b, c, d) (a + b * tau) * exp(-c * tau) + d
 
 #' Integrated covariance of two abcd forwards
 #'
-#' int_{t0}^{t1} sigma(T_i - t) sigma(T_j - t) dt (without the k factors or
+#' int_(t0)^(t1) sigma(T_i - t) sigma(T_j - t) dt (without the k factors or
 #' correlation). Closed-form by numerical quadrature.
 #' @param p numeric c(a, b, c, d)
+#' @param T_i,T_j fixing times of the two forwards
+#' @param t0,t1 integration interval
 #' @export
 abcd_cov_integral <- function(T_i, T_j, t1, p, t0 = 0) {
   if (t1 <= t0) return(0)
@@ -19,12 +23,17 @@ abcd_cov_integral <- function(T_i, T_j, t1, p, t0 = 0) {
 }
 
 #' Black caplet vol implied by abcd for a forward fixing at T
+#' @param T fixing time(s) in years
+#' @param p numeric c(a, b, c, d)
 #' @export
 abcd_caplet_vol <- function(T, p) {
   vapply(T, function(Ti) if (Ti <= 0) NA_real_ else sqrt(abcd_cov_integral(Ti, Ti, Ti, p) / Ti), numeric(1))
 }
 
 #' Vol function for lmm_simulate() from abcd parameters and k_i
+#' @param p numeric c(a, b, c, d)
+#' @param T_fix fixing times of the forwards
+#' @param k per-forward scaling factors
 #' @return function(t) giving the vector of instantaneous vols at time t
 #' @export
 lmm_abcd_vol_fun <- function(p, T_fix, k = rep(1, length(T_fix))) {

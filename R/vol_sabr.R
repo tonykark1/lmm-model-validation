@@ -4,6 +4,10 @@
 #'  - sabr_black_vol(F, K, T, alpha, beta, rho, nu)
 #'  - calibrate_sabr(strikes, vols, F, T, beta = 0.5)
 #'
+#' @param F forward
+#' @param K strike
+#' @param T expiry in years
+#' @param alpha,beta,rho,nu SABR parameters
 #' @export
 sabr_black_vol <- function(F, K, T, alpha, beta, rho, nu) {
   # Handle ATM K=F using limiting formula

@@ -8,9 +8,9 @@
 #' Dynamics (lognormal): dL_i / L_i = mu_i dt + sigma_i(t) dW_i, with
 #' d<W_i, W_j> = rho_ij dt. With g_j = delta_j L_j / (1 + delta_j L_j):
 #'   terminal measure (numeraire P(t, T_N)):
-#'     mu_i = - sigma_i * sum_{j > i}            rho_ij sigma_j g_j
+#'     mu_i = - sigma_i * sum_(j > i)            rho_ij sigma_j g_j
 #'   spot measure (discretely rolled bank account):
-#'     mu_i = + sigma_i * sum_{j alive, j <= i}  rho_ij sigma_j g_j
+#'     mu_i = + sigma_i * sum_(j alive, j <= i)  rho_ij sigma_j g_j
 #'
 #' Discounting is single-curve: zero-coupon bonds are implied by the
 #' simulated forwards, and `P0_fix1` is the deterministic discount factor
@@ -19,6 +19,8 @@
 NULL
 
 #' Exponential-decay correlation rho_ij = exp(-beta |t_i - t_j|)
+#' @param times fixing times of the forwards
+#' @param beta decay parameter (>= 0)
 #' @export
 build_correlation <- function(times, beta = 0.1) {
   exp(-beta * abs(outer(times, times, "-")))
@@ -28,6 +30,8 @@ build_correlation <- function(times, beta = 0.1) {
 #'
 #' Eigen-decomposition, truncated to `n_factors`, with rows rescaled to unit
 #' length so the reduced correlation still has a unit diagonal (Rebonato).
+#' @param rho correlation matrix
+#' @param n_factors number of factors kept (NULL = full rank)
 #' @return list(B = N x k loadings, rho = B B')
 #' @export
 lmm_factor_loadings <- function(rho, n_factors = NULL) {
@@ -39,6 +43,7 @@ lmm_factor_loadings <- function(rho, n_factors = NULL) {
 }
 
 #' Cholesky with jitter (kept for callers that need it)
+#' @param R symmetric positive semi-definite matrix
 #' @export
 chol_psd <- function(R) {
   eps <- 1e-12
@@ -76,7 +81,10 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 
 #' Simulate the LMM
 #'
-#' @param F0 initial forwards; deltas accruals; T_fix fixing times; T_pay payment times
+#' @param F0 initial forwards
+#' @param deltas accrual fractions
+#' @param T_fix fixing times (years)
+#' @param T_pay payment times (years); T_pay[i] must equal T_fix[i + 1]
 #' @param vol numeric vector (constant vol per forward) or function(t) returning
 #'   the vector of instantaneous vols at time t
 #' @param rho correlation matrix; if NULL, built from `beta` on T_fix
@@ -90,6 +98,7 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 #' @param keep_snapshots keep the full forward vector at every fixing date
 #'   (needed for swaptions, Bermudans and martingale tests)
 #' @param seed optional RNG seed
+#' @param beta correlation decay, used when rho is NULL
 #' @return list with fixings (paths x N, L_i(T_fix_i)), numeraire (paths x N,
 #'   numeraire at each T_fix), numeraire_end (at T_pay[N]), N0, snapshots,
 #'   P0_pay (model bond prices at T_pay), and the inputs
@@ -201,6 +210,10 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
 #'
 #' Payoff delta_i (L_i(T_fix_i) - K)^+ paid at T_pay_i. Its value at the
 #' fixing date is that payoff times P(T_fix_i, T_pay_i) = 1 / (1 + delta_i L_i).
+#' @param sim output of lmm_simulate()
+#' @param i forward index
+#' @param K strike
+#' @param call TRUE for a caplet, FALSE for a floorlet
 #' @return list(price, se)
 #' @export
 price_caplet_mc <- function(sim, i, K, call = TRUE) {
@@ -210,6 +223,11 @@ price_caplet_mc <- function(sim, i, K, call = TRUE) {
 }
 
 #' Black caplet price consistent with the model's initial curve
+#' @param sim output of lmm_simulate() (supplies the initial curve)
+#' @param i forward index
+#' @param K strike
+#' @param vol_black Black caplet volatility
+#' @param call TRUE for a caplet, FALSE for a floorlet
 #' @export
 price_caplet_black <- function(sim, i, K, vol_black, call = TRUE) {
   sim$P0_pay[i] * sim$deltas[i] * black_price(sim$F0[i], K, vol_black, sim$T_fix[i], call)
@@ -225,6 +243,10 @@ price_caplet_black <- function(sim, i, K, vol_black, call = TRUE) {
 #'
 #' Swap over forwards a..b (start T_fix[a], end T_pay[b]); fixed coupons are
 #' paid at T_pay[fixed_idx] with accruals tau_fixed.
+#' @param sim output of lmm_simulate()
+#' @param a,b first and last forward of the swap
+#' @param fixed_idx payment indices of the fixed leg
+#' @param tau_fixed fixed-leg accruals
 #' @export
 lmm_swap_rate0 <- function(sim, a, b, fixed_idx = a:b, tau_fixed = sim$deltas[fixed_idx]) {
   P_start <- if (a == 1) sim$P0_fix1 else sim$P0_pay[a - 1L]
@@ -237,6 +259,12 @@ lmm_swap_rate0 <- function(sim, a, b, fixed_idx = a:b, tau_fixed = sim$deltas[fi
 #' Expiry T_fix[a]; underlying swap over forwards a..b. At expiry every bond
 #' is computed from the forward vector at T_fix[a] (not from each forward's own
 #' fixing), and the payoff is deflated by the simulated numeraire.
+#' @param sim output of lmm_simulate(keep_snapshots = TRUE)
+#' @param a,b first and last forward of the swap (expiry = T_fix[a])
+#' @param K strike
+#' @param fixed_idx payment indices of the fixed leg
+#' @param tau_fixed fixed-leg accruals
+#' @param payer TRUE for a payer, FALSE for a receiver swaption
 #' @return list(price, se)
 #' @export
 price_swaption_mc <- function(sim, a, b, K, fixed_idx = a:b, tau_fixed = sim$deltas[fixed_idx], payer = TRUE) {

@@ -2,9 +2,9 @@
 #'
 #' We work under the T0-forward measure for option expiry T0.
 #' For ZCB option with underlying P(T0, Ti), define forward bond price F = P(0,Ti)/P(0,T0)
-#' and lognormal vol sigma_b = B(T0,Ti)*sqrt(Var^{T0}(x)), where
+#' and lognormal vol sigma_b = B(T0,Ti)*sqrt(Var^(T0)(x)), where
 #'   B(T0,Ti) = (1 - exp(-a*(Ti - T0))) / a
-#'   Var^{T0}(x) = sigma^2/(2a) * (1 - exp(-2a*T0))
+#'   Var^(T0)(x) = sigma^2/(2a) * (1 - exp(-2a*T0))
 #' Then Black formula applies: price(0) = P(0,T0) * Black(F, K, sigma_b).
 #'
 #' Payer swaption is a put on a K-coupon bond with unit notional (strike 1):
@@ -13,21 +13,34 @@
 #' where x* solves sum_i c_i P(T0,Ti; x*) = 1 and P(T0,Ti; x) = F_i * exp( -B_i x - 0.5*B_i^2*v ).
 #'
 #' Compute year fraction
+#' @keywords internal
+#' @noRd
 yf <- function(d0, d1, dcc="ACT/365F") day_count_fraction(d0,d1,dcc)
 
 #' B(T0,Ti) function
+#' @keywords internal
+#' @noRd
 B_hw <- function(a, T0, Ti) {
   if (Ti < T0) stop("Ti < T0")
   (1 - exp(-a*(as.numeric(Ti - T0)/365))) / a
 }
 
 #' Variance of x under T0-forward measure
+#' @keywords internal
+#' @noRd
 var_x_T0 <- function(a, sigma, T0, valuation_date) {
   tau <- yf(valuation_date, T0, "ACT/365F")
   sigma*sigma/(2*a) * (1 - exp(-2*a*tau))
 }
 
 #' ZCB option price at time 0 under HW1F via Black mapping
+#' @param P0T0,P0Ti discount factors to the option expiry and the bond maturity
+#' @param K_bond strike (bond price)
+#' @param a mean reversion
+#' @param sigma short-rate volatility
+#' @param valuation_date Date
+#' @param T0,Ti option expiry and bond maturity Dates
+#' @param call TRUE for a call, FALSE for a put
 #' @export
 hw1f_zcb_option <- function(P0T0, P0Ti, K_bond, a, sigma, valuation_date, T0, Ti, call=FALSE) {
   v <- var_x_T0(a, sigma, T0, valuation_date)
@@ -39,12 +52,20 @@ hw1f_zcb_option <- function(P0T0, P0Ti, K_bond, a, sigma, valuation_date, T0, Ti
 }
 
 #' Build fixed leg schedule dates from expiry
+#' @keywords internal
+#' @noRd
 build_fixed_schedule <- function(expiry, tenor_end, fixed_leg_freq) {
   make_schedule(expiry, tenor_end, fixed_leg_freq)
 }
 
 #' Build annuity and forward swap rate from OIS discount curve
 #' Swap starts at expiry T0 and ends at tenor_end, fixed freq given.
+#' @param discount_curve object from ois_bootstrap()
+#' @param valuation_date Date
+#' @param expiry swap start (option expiry) Date
+#' @param tenor_end swap end Date
+#' @param fixed_leg_dcc fixed-leg day count
+#' @param fixed_leg_freq fixed-leg frequency
 #' @export
 swap_annuity_and_forward <- function(discount_curve, valuation_date, expiry, tenor_end, fixed_leg_dcc="30E/360", fixed_leg_freq="1Y") {
   sched <- build_fixed_schedule(expiry, tenor_end, fixed_leg_freq)
@@ -59,6 +80,15 @@ swap_annuity_and_forward <- function(discount_curve, valuation_date, expiry, ten
 }
 
 #' Jamshidian payer swaption price under HW1F
+#' @param discount_curve object from ois_bootstrap()
+#' @param valuation_date Date
+#' @param expiry option expiry Date
+#' @param tenor_end swap end Date
+#' @param K strike
+#' @param a mean reversion
+#' @param sigma short-rate volatility
+#' @param fixed_leg_dcc fixed-leg day count
+#' @param fixed_leg_freq fixed-leg frequency
 #' @export
 hw1f_payer_swaption_price <- function(discount_curve, valuation_date, expiry, tenor_end, K,
                                       a, sigma, fixed_leg_dcc="30E/360", fixed_leg_freq="1Y") {
@@ -111,6 +141,12 @@ hw1f_payer_swaption_price <- function(discount_curve, valuation_date, expiry, te
 
 #' Calibrate HW1F (a, sigma) to ATM vol matrix
 #' quotes: data.frame with columns expiry, tenor, vol (Black ATM)
+#' @param discount_curve object from ois_bootstrap()
+#' @param valuation_date Date
+#' @param quotes data.frame(expiry, tenor, vol) of ATM Black vols
+#' @param fixed_leg_dcc fixed-leg day count
+#' @param fixed_leg_freq fixed-leg frequency
+#' @param a_init,sigma_init starting values
 #' @export
 calibrate_hw1f_atm <- function(discount_curve, valuation_date, quotes,
                                fixed_leg_dcc="30E/360", fixed_leg_freq="1Y",

@@ -1,4 +1,23 @@
-#' Minimal business-day calendar utilities
+#' Business-day calendar, tenors and schedules
+#'
+#' Minimal calendar utilities: weekend and holiday checks, following
+#' adjustment, business-day stepping, tenor arithmetic with the end-of-month
+#' rule, and regular schedules. Holidays are passed in as Date vectors.
+#'
+#' `add_tenor` keeps month-end dates on month-end (Jan-31 + 1M = Feb-28) and
+#' otherwise clamps the day to the target month. `make_schedule` builds dates
+#' as start + k * freq, so clamping does not accumulate, and always ends at
+#' `end` (a short final stub is kept). Schedules are unadjusted.
+#'
+#' @param d a Date (scalar)
+#' @param holidays Date vector of holidays
+#' @param n number of business days to move (negative moves back)
+#' @param tenor tenor string such as "2D", "1W", "3M", "10Y"
+#' @param start,end start and end Dates of a schedule
+#' @param freq step of a schedule, as a tenor string
+#' @return `is_weekend`, `is_business_day`: logical; `make_schedule`: Date
+#'   vector from `start` to `end`; the others: a Date.
+#' @name calendar
 #' @export
 is_weekend <- function(d) {
   if (!inherits(d, "Date")) stop("d must be Date")
@@ -6,13 +25,14 @@ is_weekend <- function(d) {
   return(wd == 0L || wd == 6L) # Sunday=0, Saturday=6
 }
 
+#' @rdname calendar
 #' @export
 is_business_day <- function(d, holidays = as.Date(character())) {
   if (!inherits(d, "Date")) stop("d must be Date")
   !(is_weekend(d) || d %in% holidays)
 }
 
-#' Following adjustment
+#' @rdname calendar
 #' @export
 adjust_following <- function(d, holidays = as.Date(character())) {
   if (!inherits(d, "Date")) stop("d must be Date")
@@ -20,7 +40,7 @@ adjust_following <- function(d, holidays = as.Date(character())) {
   d
 }
 
-#' Advance business days
+#' @rdname calendar
 #' @export
 advance_business_days <- function(d, n = 0L, holidays = as.Date(character())) {
   if (!inherits(d, "Date")) stop("d must be Date")
@@ -35,17 +55,14 @@ advance_business_days <- function(d, n = 0L, holidays = as.Date(character())) {
   cur
 }
 
-#' Parse tenor strings like "1D","1W","3M","6M","1Y"
-#' @export
 # helper: last day of month
 .last_day_of_month <- function(d) {
   d1 <- as.Date(format(d, "%Y-%m-01"))
   as.Date(seq(d1, by = "1 month", length.out = 2)[2]) - 1
 }
 
-# add_tenor with EOM rule:
-# - If the start date is the last day of its month, land on the last day of the target month.
-# - Otherwise, clamp the day to the target month's maximum (e.g., Jan 30 + 1M -> Feb 29/28).
+#' @rdname calendar
+#' @export
 add_tenor <- function(d, tenor) {
   stopifnot(inherits(d, "Date"))
   tenor <- toupper(trimws(tenor))
@@ -76,13 +93,7 @@ add_tenor <- function(d, tenor) {
   stop("Unsupported tenor unit: ", u)
 }
 
-#' Regular schedule from `start` to `end` in steps of `freq`
-#'
-#' Dates are generated from the start date (start + k*freq), not by chaining
-#' single steps, so month-end clamping does not drift (Jan-31 + 2M = Mar-31,
-#' not Mar-28). The last date is always `end`; a short final stub is kept.
-#' Dates are unadjusted (no business-day roll).
-#' @return Date vector starting with `start` and ending with `end`
+#' @rdname calendar
 #' @export
 make_schedule <- function(start, end, freq) {
   stopifnot(inherits(start, "Date"), inherits(end, "Date"))

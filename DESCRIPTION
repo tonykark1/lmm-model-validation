@@ -13,3 +13,4 @@ Depends: R (>= 4.2)
 Imports: stats, utils, parallel
 Suggests: testthat (>= 3.0.0), yaml
 Config/testthat/edition: 2
+Config/roxygen2/version: 8.1.1

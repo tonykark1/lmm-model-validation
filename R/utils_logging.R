@@ -5,6 +5,7 @@
 #' @return invisible(NULL)
 #' @examples
 #' logger_info("Bootstrapping start")
+#' @export
 logger_info <- function(msg, ...) {
   stopifnot(is.character(msg), length(msg) == 1L)
   ts <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
@@ -13,6 +14,7 @@ logger_info <- function(msg, ...) {
 }
 
 #' @rdname logger_info
+#' @export
 logger_warn <- function(msg, ...) {
   stopifnot(is.character(msg), length(msg) == 1L)
   ts <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")
@@ -21,6 +23,7 @@ logger_warn <- function(msg, ...) {
 }
 
 #' @rdname logger_info
+#' @export
 logger_error <- function(msg, ...) {
   stopifnot(is.character(msg), length(msg) == 1L)
   ts <- format(Sys.time(), "%Y-%m-%d %H:%M:%S")

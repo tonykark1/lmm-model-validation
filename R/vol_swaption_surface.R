@@ -3,6 +3,9 @@
 #' Input quotes: data.frame with columns [expiry, tenor, K, vol] (Black vols)
 #' For each (expiry, tenor) pair, calibrate SABR (beta fixed) to strikes K and vols.
 #' Provide accessor function to return vol at arbitrary K via SABR.
+#' @param quotes data.frame(expiry, tenor, K, vol)
+#' @param valuation_date Date
+#' @param beta fixed SABR beta
 #' @export
 build_swaption_sabr_surface <- function(quotes, valuation_date, beta = 0.5) {
   if (!all(c("expiry","tenor","K","vol") %in% names(quotes))) stop("quotes need expiry, tenor, K, vol")
@@ -24,6 +27,11 @@ build_swaption_sabr_surface <- function(quotes, valuation_date, beta = 0.5) {
 }
 
 #' Get Black vol from SABR surface for a given node and strike
+#' @param surface object from build_swaption_sabr_surface()
+#' @param expiry,tenor node tenor strings
+#' @param K strike
+#' @param F forward swap rate
+#' @param valuation_date Date
 #' @export
 swaption_vol_from_surface <- function(surface, expiry, tenor, K, F, valuation_date) {
   stopifnot(inherits(surface, "swaption_sabr_surface"))

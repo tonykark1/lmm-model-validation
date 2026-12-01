@@ -3,7 +3,7 @@
 #' Builds an IBOR-style projection curve (e.g. 3M or 6M) from short-end
 #' deposits and par swaps, discounting on an OIS curve. Float accrual
 #' buckets follow the float schedule from spot. For a par swap S_k to T_k:
-#'   S_k * PV01_fixed(T_k) = sum_i alpha_i * D(t_{i+1}) * F_i
+#'   S_k * PV01_fixed(T_k) = sum_i alpha_i * D(t_(i+1)) * F_i
 #' with D the OIS discount factors. Buckets already known from shorter
 #' instruments are fixed; the new buckets up to T_k share one flat forward,
 #' which is solved in closed form. So every input reprices exactly, and the

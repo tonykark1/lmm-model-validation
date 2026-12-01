@@ -4,7 +4,7 @@
 #'   S(t) ~ sum_i w_i F_i(t),  w_i = delta_i P(0, T_pay_i) / A(0),
 #' over the float periods a..b (exact at t = 0 on a single curve, for any
 #' fixed-leg frequency). Its Black variance to expiry T_a is
-#'   v^2 T_a = sum_ij w_i w_j F_i F_j rho_ij int_0^{T_a} sigma_i sigma_j dt / S0^2.
+#'   v^2 T_a = sum_ij w_i w_j F_i F_j rho_ij int_0^(T_a) sigma_i sigma_j dt / S0^2.
 #'
 #' The original coursework version omitted the division by S0^2 (giving a
 #' normal, not a Black, variance), carried an extra 1/(1 + delta F) factor in
@@ -47,6 +47,7 @@ NULL
 #' @param rho correlation matrix
 #' @param fixed_idx,tau_fixed fixed leg (see lmm_fixed_leg); default = float schedule
 #' @param P0_fix1 discount factor to the first fixing (as in lmm_simulate)
+#' @param a,b first and last forward of the swap (expiry = T_fix[a])
 #' @return list(vol, S0, A0)
 #' @export
 rebonato_swaption_vol <- function(tenor, a, b, vol, rho, fixed_idx = a:b,
@@ -65,6 +66,9 @@ rebonato_swaption_vol <- function(tenor, a, b, vol, rho, fixed_idx = a:b,
 #' a = forward whose fixing is closest to the expiry; b = last forward ending
 #' no later than T_fix[a] + tenor (one-week slack). Rows that do not fit in the
 #' tenor structure get NA.
+#' @param tenor tenor structure (T_fix, T_pay)
+#' @param expiry_years option expiries in years
+#' @param tenor_years swap tenors in years
 #' @export
 swaption_grid_indices <- function(tenor, expiry_years, tenor_years) {
   g <- expand.grid(expiry = sort(unique(expiry_years)), tenor = sort(unique(tenor_years)))
@@ -78,6 +82,7 @@ swaption_grid_indices <- function(tenor, expiry_years, tenor_years) {
 }
 
 #' Parse tenor strings ("5Y", "6M") into years
+#' @param x character vector of tenors such as "5Y" or "6M"
 #' @export
 tenor_years <- function(x) {
   n <- as.numeric(sub("[A-Za-z]+$", "", x)); u <- toupper(sub("^[0-9.]+", "", x))
@@ -90,6 +95,10 @@ tenor_years <- function(x) {
 #' correlation. rho_ij = exp(-beta |T_i - T_j|); beta minimises the squared
 #' Rebonato vol errors.
 #' @param quotes data.frame(a, b, vol[, m]) ; m = float periods per fixed coupon
+#' @param tenor tenor structure (T_fix, deltas, F0)
+#' @param vol vol vector or function, as in lmm_simulate()
+#' @param P0_fix1 discount factor to the first fixing
+#' @param interval search interval for beta
 #' @return list(beta, fit = quotes with model vols, rmse_bp)
 #' @export
 calibrate_correlation_beta <- function(tenor, quotes, vol, P0_fix1 = 1, interval = c(1e-4, 3)) {

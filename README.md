@@ -51,8 +51,8 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 ## Layout
 
 ```
-R/                      package source (curves_*, vol_*, lmm_*, hw1f, bermudan_lsm, validation_studies)
-tests/testthat/         207 checks, run by R CMD check (about 2.5 min)
+R/                      package source, roxygen-documented (man/ is generated) (curves_*, vol_*, lmm_*, hw1f, bermudan_lsm, validation_studies)
+tests/testthat/         207 checks; R CMD check --as-cran is clean (about 2.5 min)
 inst/extdata/           synthetic / illustrative data, with SOURCE.md
 validation/             report source, figure script, study runner, saved results
 docs/                   rendered validation report and figures
@@ -94,7 +94,6 @@ Memory stays under about 1 GB per worker.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen.
 - **Data.** All data is synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit leaves 237 vol bp RMSE, and the pipeline reports it.
 - **Schedules** are unadjusted, and the curve is anchored at spot.
-- **Help pages** (Rd) are not generated yet. Functions are documented in roxygen-style comments in `R/`.
 
 ## License
 

@@ -22,7 +22,5 @@ jobs:
           needs: check
       - uses: r-lib/actions/check-r-package@v2
         with:
-          # help pages (Rd) are not generated yet, so the "undocumented objects"
-          # warning is tolerated; any error or test failure still fails the build
-          error-on: '"error"'
+          error-on: '"warning"'
           args: 'c("--no-manual", "--as-cran")'

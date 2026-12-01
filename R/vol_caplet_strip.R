@@ -7,6 +7,13 @@
 #'
 #' @param tenor list with T_fix, T_pay, deltas, F0 (see tenor_from_projection)
 #' @param P_pay discount factors at T_pay
+#' @param M cap maturity in years
+#' @param K strike
+#' @param vols per-caplet Black vols, or one flat cap vol
+#' @param caplet_vols per-caplet Black vols
+#' @param maturities cap maturities in years
+#' @param strikes cap strikes (NULL = ATM)
+#' @param skip_first exclude the first (already fixing) caplet
 #' @name caps
 NULL
 
@@ -58,6 +65,9 @@ cap_flat_vols <- function(tenor, P_pay, caplet_vols, maturities, strikes = NULL,
 #' between cap maturities.
 #'
 #' @param caps data.frame(maturity, vol[, strike]); missing strike = ATM
+#' @param tenor tenor structure (T_fix, T_pay, deltas, F0)
+#' @param P_pay discount factors at the payment dates
+#' @param skip_first exclude the first (already fixing) caplet
 #' @return data.frame(i, T_fix, vol) for every caplet (NA when not covered),
 #'   with attribute "strikes"
 #' @export

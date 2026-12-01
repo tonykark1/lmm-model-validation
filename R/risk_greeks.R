@@ -1,14 +1,23 @@
 #' Black-model Greeks for caplets and swaptions, plus generic finite-difference tools
 #'
-#' @export
+#' @keywords internal
+#' @noRd
 phi <- function(x) stats::dnorm(x)
-#' @export
+#' Phi (internal helper)
+#' @keywords internal
+#' @noRd
 Phi <- function(x) stats::pnorm(x)
 
 #' Caplet (Black) price and Greeks
 #' Price = DF * delta * (F*N(d1) - K*N(d2))
 #' Delta_F = DF * delta * N(d1)
 #' Vega = DF * delta * F * phi(d1) * sqrt(tau)
+#' @param F forward
+#' @param K strike
+#' @param vol Black volatility
+#' @param tau expiry in years
+#' @param DF discount factor to payment
+#' @param delta accrual fraction
 #' @export
 caplet_black_price_greeks <- function(F, K, vol, tau, DF, delta) {
   if (vol <= 0 || tau <= 0) {
@@ -26,6 +35,11 @@ caplet_black_price_greeks <- function(F, K, vol, tau, DF, delta) {
 
 #' Payer swaption (Black) price and Greeks
 #' Price = A * (F*N(d1) - K*N(d2)), Delta_F = A*N(d1), Vega = A*F*phi(d1)*sqrt(tau)
+#' @param A annuity
+#' @param F forward swap rate
+#' @param K strike
+#' @param vol Black volatility
+#' @param tau expiry in years
 #' @export
 swaption_black_price_greeks <- function(A, F, K, vol, tau) {
   if (vol <= 0 || tau <= 0) {
@@ -42,6 +56,9 @@ swaption_black_price_greeks <- function(A, F, K, vol, tau) {
 }
 
 #' Central finite-difference with common random numbers (if fun uses set.seed inside)
+#' @param fun function of one numeric argument
+#' @param x point of evaluation
+#' @param eps bump size
 #' @export
 fd_central <- function(fun, x, eps) {
   f1 <- fun(x + eps)

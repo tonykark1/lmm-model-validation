@@ -1,5 +1,10 @@
 #' No-arbitrage checks for Black smile surfaces
 #' Ensures: (i) call price decreasing and convex in K; (ii) total variance non-decreasing in T
+#' @param strikes strikes
+#' @param vols Black vols at the strikes
+#' @param F forward
+#' @param tau expiry in years
+#' @param tol tolerance
 #' @export
 check_smile_noarb <- function(strikes, vols, F, tau, tol=1e-8) {
   # Price vector under Black
@@ -20,6 +25,8 @@ check_smile_noarb <- function(strikes, vols, F, tau, tol=1e-8) {
 }
 
 #' Calendar no-arbitrage: total variance should be increasing with expiry
+#' @param vols_by_expiry ATM vols by expiry
+#' @param taus expiries in years
 #' @export
 check_calendar_noarb <- function(vols_by_expiry, taus) {
   tv <- (vols_by_expiry**2) * taus

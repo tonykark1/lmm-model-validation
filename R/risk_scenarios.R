@@ -1,5 +1,9 @@
 #' Curve and vol scenarios: parallel, twist, butterfly; bump-and-reprice helpers
 #'
+#' @param curve object from ois_bootstrap()
+#' @param shape bump shape: parallel, twist or butterfly
+#' @param magnitude_bp bump size in bp
+#' @param pivot_years pivot maturities for twist / butterfly
 #' @export
 bump_ois_curve_zeros <- function(curve, shape=c("parallel","twist","butterfly"), magnitude_bp=1.0, pivot_years=c(1,10)) {
   shape <- match.arg(shape)
@@ -30,5 +34,6 @@ bump_ois_curve_zeros <- function(curve, shape=c("parallel","twist","butterfly"),
 
 #' Bump SABR parameter (e.g., alpha/rho/nu) by percentage or absolute
 #' Placeholder for future extension: here we just return a numeric bumped value
-#' @export
+#' @keywords internal
+#' @noRd
 bump_param <- function(x, rel=0.0, abs=0.0) x * (1+rel) + abs
