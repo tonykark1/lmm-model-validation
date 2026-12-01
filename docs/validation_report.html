@@ -2178,11 +2178,6 @@ vertical-align: -.125em;
   <li><a href="#caplet-calibration-v3" id="toc-caplet-calibration-v3" class="nav-link" data-scroll-target="#caplet-calibration-v3">3. Caplet calibration (V3)</a></li>
   <li><a href="#monte-carlo-convergence-v5" id="toc-monte-carlo-convergence-v5" class="nav-link" data-scroll-target="#monte-carlo-convergence-v5">4. Monte Carlo convergence (V5)</a></li>
   <li><a href="#rebonato-approximation-v6" id="toc-rebonato-approximation-v6" class="nav-link" data-scroll-target="#rebonato-approximation-v6">5. Rebonato approximation (V6)</a></li>
-  <li><a href="#hull-white-1f-v7" id="toc-hull-white-1f-v7" class="nav-link" data-scroll-target="#hull-white-1f-v7">6. Hull-White 1F (V7)</a></li>
-  <li><a href="#bermudan-swaption-bounds-v8" id="toc-bermudan-swaption-bounds-v8" class="nav-link" data-scroll-target="#bermudan-swaption-bounds-v8">7. Bermudan swaption bounds (V8)</a></li>
-  <li><a href="#issues-found-and-fixed" id="toc-issues-found-and-fixed" class="nav-link" data-scroll-target="#issues-found-and-fixed">8. Issues found and fixed</a></li>
-  <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">9. Limitations</a></li>
-  <li><a href="#reproduce" id="toc-reproduce" class="nav-link" data-scroll-target="#reproduce">Reproduce</a></li>
   </ul>
 </nav>
 </div>
@@ -2215,9 +2210,9 @@ vertical-align: -.125em;
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
 <colgroup>
-<col style="width: 39%">
-<col style="width: 39%">
-<col style="width: 20%">
+<col style="width: 32%">
+<col style="width: 25%">
+<col style="width: 41%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -2260,7 +2255,7 @@ vertical-align: -.125em;
 <tr class="odd">
 <td style="text-align: left;">V5 95% interval coverage (caplets)</td>
 <td style="text-align: left;">93%, 94%, 94%</td>
-<td style="text-align: left;">pass, slightly low (section 4)</td>
+<td style="text-align: left;">pass (within noise, section 4)</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">V5 Antithetic variance reduction</td>
@@ -2269,8 +2264,8 @@ vertical-align: -.125em;
 </tr>
 <tr class="odd">
 <td style="text-align: left;">V6 Rebonato vs LMM Monte Carlo</td>
-<td style="text-align: left;">-20.1 vol bp mean (curve-based); within noise (synthetic)</td>
-<td style="text-align: left;">open item (section 5)</td>
+<td style="text-align: left;">Rebonato -20.2, HW2000 0.5 vol bp mean vs MC</td>
+<td style="text-align: left;">explained: frozen weights vs annual fixed leg; HW2000 fixes it (section 5)</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">V7 HW1F Jamshidian vs direct integration</td>
@@ -2286,7 +2281,7 @@ vertical-align: -.125em;
 </table>
 </div>
 </div>
-<p>The test suite (<code>tests/testthat</code>, 207 checks) runs every check above at a small scale on each <code>R CMD check</code>.</p>
+<p>The test suite (<code>tests/testthat</code>, 222 checks) runs every check above at a small scale on each <code>R CMD check</code>.</p>
 </section>
 <section id="curves-v1" class="level2">
 <h2 class="anchored" data-anchor-id="curves-v1">1. Curves (V1)</h2>
@@ -2304,9 +2299,9 @@ vertical-align: -.125em;
 </section>
 <section id="lmm-engine-and-drift-v4" class="level2">
 <h2 class="anchored" data-anchor-id="lmm-engine-and-drift-v4">2. LMM engine and drift (V4)</h2>
-<p><code>lmm_simulate()</code> supports the terminal and spot measures, Euler and predictor-corrector schemes, PCA factor reduction and antithetic variates. Payoffs are deflated by the simulated numeraire.</p>
+<p><code>lmm_simulate()</code> supports the terminal and spot measures, PCA factor reduction and antithetic variates. It offers three time-stepping schemes: Euler, predictor-corrector, and Glasserman-Zhao (2000). The last simulates differences of deflated bonds with exponential-martingale steps, so deflated bonds are martingales on the grid at any step size. Payoffs are deflated by the simulated numeraire.</p>
 <ul>
-<li>Deflated zero-coupon bonds are martingales under both measures and both schemes, with time-dependent abcd vols.</li>
+<li>Deflated zero-coupon bonds are martingales under both measures and all schemes, with time-dependent abcd vols. Glasserman-Zhao passes the test at <strong>one step per period with 40% vols</strong>.</li>
 <li>Caplets match Black within 3 SE.</li>
 <li>Swaptions agree across measures.</li>
 </ul>
@@ -2570,7 +2565,7 @@ vertical-align: -.125em;
 <p><strong>Findings from the overnight run.</strong></p>
 <ul>
 <li><em>Time-step bias.</em> At one step per period it is significant: Euler 0.02 bp (4.2 SE), predictor-corrector 0.016 bp (3.4 SE). From two steps per period on, both schemes are within noise. Predictor-corrector removes about a fifth of the one-step bias.</li>
-<li><em>Residual caplet bias.</em> At 1,024,000 paths the 3y caplet sits 0.044 bp below Black (z = -2.4). This is about 0.4% of the price, and it agrees with coverage slightly under 95%. The likely cause is that each time step uses the vol at the step’s midpoint instead of the exact integrated variance; the drift is not the suspect, because the martingale tests pass. The fix (exact per-step variance) is on the roadmap, item B.</li>
+<li><em>An apparent residual caplet bias that turned out to be noise.</em> At 1,024,000 paths the 3y caplet sat 0.044 bp below Black (z = -2.4). Two explanations were tested. (i) The midpoint vol per time step: computed analytically, it moves the price by +0.0008 bp, which is the wrong sign and 50 times too small. (ii) A real bias: a fresh-seed probe (16 x 64k paths per scheme and step size) finds every |z| below 0.7 across Euler and predictor-corrector at 1, 4 and 16 steps. The convergence points from 256k to 1M paths share seeds, so they were not independent evidence. Coverage of 93-94% over 500 seeds is 1-1.6 standard errors below 95% for each of three caplets that share paths, which is consistent with noise.</li>
 </ul>
 </section>
 <section id="rebonato-approximation-v6" class="level2">
@@ -2585,10 +2580,53 @@ vertical-align: -.125em;
 </div>
 </div>
 </div>
-<p>On a synthetic tenor structure the gap to Monte Carlo is within noise. On the curve-based structure shown here, Rebonato sits below Monte Carlo, most at short expiries.</p>
-<p>The overnight run pooled 4,000,000 paths per swaption over the 5x5 grid. The mean gap is -20.2 vol bp (cell SE about 1.2) with ACT/360 accruals, and -20.0 vol bp with accruals replaced by ACT/365 period lengths. <strong>The day-count hypothesis is rejected</strong>: changing the accruals moves the gap by 0.28 vol bp. The gap is real and significant, at about 1-1.5% of the vol. Its cause is still open (candidates: the 2-day first period, the steeper forward curve, and the stepwise k_i), and roadmap item B compares Rebonato with the Hull-White (2000) refinement to explain it.</p>
+<p>Rebonato sits about 20 vol bp (1-1.5%) below Monte Carlo, most at short expiries. This was investigated as a validation finding, testing one explanation at a time:</p>
 <table class="caption-top table">
-<caption>Rebonato minus MC (vol bp), 4M paths per cell, ACT/360 accruals</caption>
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Hypothesis</th>
+<th>Test</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Day-count mismatch (ACT/360 accruals vs ACT/365 time axis)</td>
+<td>Replace accruals by period lengths; 4M paths per cell</td>
+<td>Rejected: the gap moves by 0.3 vol bp</td>
+</tr>
+<tr class="even">
+<td>Monte Carlo bias: measure, scheme or time step</td>
+<td>Terminal vs spot, predictor-corrector vs Glasserman-Zhao, 2 vs 8 steps, 6y vs 10y horizon</td>
+<td>Rejected: the gap is identical to within 0.3 vol bp</td>
+</tr>
+<tr class="odd">
+<td>Curve specifics</td>
+<td>Smooth forwards, regular grid, k_i = 1, separately and together</td>
+<td>Rejected: the gap persists, including on a fully synthetic tenor</td>
+</tr>
+<tr class="even">
+<td><strong>Frozen weights vs fixed-leg convention</strong></td>
+<td>Hull-White (2000), with the full sensitivity dS/dF including weight dynamics, against the pooled MC</td>
+<td><strong>Confirmed:</strong> HW2000 matches MC (mean +0.5 vol bp over 25 cells)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Conclusion.</strong> The gap comes from an assumption built into the approximation that doesn’t fit the product’s conventions. Rebonato’s frozen weights w_i = delta_i P_i / A are float-leg weights. The swaptions here pay an <strong>annual fixed leg against quarterly floats</strong>, so the annuity moves with the forwards differently from what the frozen weights assume.</p>
+<ul>
+<li>With the annual fixed leg, HW2000 is 12-28 vol bp above Rebonato in every setup tried (flat or humped vols; flat, realistic or steep curves), and agrees with Monte Carlo.</li>
+<li>With a quarterly fixed leg matching the float schedule, the two formulas coincide exactly on a flat curve, and differ by about 6 vol bp on a realistic slope. Only on a steep 3% -&gt; 7% curve does the gap reach about 16 vol bp, where moving weights matter in their own right.</li>
+</ul>
+<p>This is not a bug. It is a documented limitation of the frozen-weight formula, and the practical guidance follows: use HW2000 (or Monte Carlo) to calibrate the LMM to swaptions with mismatched legs.</p>
+<p>A first report-size run had suggested the synthetic structure showed no gap. That run used a quarterly fixed leg and was underpowered (SE about 8 vol bp).</p>
+<p>Pooled Monte Carlo, 4,000,000 paths per swaption: Rebonato minus MC averages -20.2 vol bp and Hull-White (2000) minus MC 0.5 vol bp (cell SE about 1.2).</p>
+<table class="caption-top table">
+<caption>Rebonato minus MC (vol bp)</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">expiry  tenor</th>
@@ -2642,140 +2680,117 @@ vertical-align: -.125em;
 </tr>
 </tbody>
 </table>
-</section>
-<section id="hull-white-1f-v7" class="level2">
-<h2 class="anchored" data-anchor-id="hull-white-1f-v7">6. Hull-White 1F (V7)</h2>
-<ul>
-<li>The Jamshidian swaption price equals direct numerical integration over the Gaussian state to 1e-8. That integration does not use Jamshidian’s decomposition.</li>
-<li>Zero-coupon bond options match the Brigo-Mercurio closed form to 1e-12, and the Ho-Lee limit as a -&gt; 0.</li>
-<li>Calibration to swaption vols generated with known (a, sigma) recovers them.</li>
-</ul>
-</section>
-<section id="bermudan-swaption-bounds-v8" class="level2">
-<h2 class="anchored" data-anchor-id="bermudan-swaption-bounds-v8">7. Bermudan swaption bounds (V8)</h2>
-<p>5y Bermudan payer, annual exercise from 1y into the co-terminal swap, ATM strike 3.154%. Longstaff-Schwartz fits the exercise policy, and fresh paths give an out-of-sample lower bound. The Andersen-Broadie dual gives an upper bound by nested simulation (20000 outer x 2000 inner paths).</p>
-<div class="cell">
-<div class="cell-output-display">
-<table class="caption-top table table-sm table-striped small">
-<thead>
-<tr class="header">
-<th style="text-align: left;">estimate</th>
-<th style="text-align: left;">price_bp</th>
-<th style="text-align: left;">se_bp</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td style="text-align: left;">LSM in-sample</td>
-<td style="text-align: left;">150.22</td>
-<td style="text-align: left;">0.42</td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">LSM out-of-sample (lower bound)</td>
-<td style="text-align: left;">150.80</td>
-<td style="text-align: left;">0.42</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">max co-terminal European</td>
-<td style="text-align: left;">112.56</td>
-<td style="text-align: left;"></td>
-</tr>
-<tr class="even">
-<td style="text-align: left;">duality gap</td>
-<td style="text-align: left;">1.47</td>
-<td style="text-align: left;">0.04</td>
-</tr>
-<tr class="odd">
-<td style="text-align: left;">Andersen-Broadie upper bound</td>
-<td style="text-align: left;">152.27</td>
-<td style="text-align: left;">0.42</td>
-</tr>
-</tbody>
-</table>
-</div>
-</div>
-<p>A small duality gap means the LSM policy is close to optimal: the true price lies between the two bounds.</p>
-</section>
-<section id="issues-found-and-fixed" class="level2">
-<h2 class="anchored" data-anchor-id="issues-found-and-fixed">8. Issues found and fixed</h2>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
+<caption>Hull-White (2000) minus MC (vol bp)</caption>
 <thead>
 <tr class="header">
-<th>Area</th>
-<th>Coursework behaviour</th>
-<th>Fix</th>
+<th style="text-align: right;">expiry  tenor</th>
+<th style="text-align: right;">1y</th>
+<th style="text-align: right;">2y</th>
+<th style="text-align: right;">3y</th>
+<th style="text-align: right;">4y</th>
+<th style="text-align: right;">5y</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>OIS bootstrap</td>
-<td>Intermediate coupons priced on a half-built curve; quotes off by up to 2e-5</td>
-<td>Root-solve each pillar on the final curve</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">-1.2</td>
+<td style="text-align: right;">-0.2</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.4</td>
 </tr>
 <tr class="even">
-<td>Projection bootstrap</td>
-<td>Could not run (Date class lost in a loop); sawtooth forwards</td>
-<td>One flat forward per segment, solved exactly</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">-1.4</td>
+<td style="text-align: right;">-0.3</td>
+<td style="text-align: right;">0.1</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.0</td>
 </tr>
 <tr class="odd">
-<td>Interpolation</td>
-<td>Flat DFs past the last pillar (zero forward)</td>
-<td>Flat-forward extrapolation</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">1.6</td>
+<td style="text-align: right;">2.1</td>
+<td style="text-align: right;">2.0</td>
+<td style="text-align: right;">1.9</td>
+<td style="text-align: right;">1.8</td>
 </tr>
 <tr class="even">
-<td>LMM drift</td>
-<td>Sum over j &gt;= i with + sign (no valid measure)</td>
-<td>Terminal and spot drifts</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.2</td>
+<td style="text-align: right;">0.3</td>
+<td style="text-align: right;">0.4</td>
+<td style="text-align: right;">0.4</td>
+<td style="text-align: right;">0.4</td>
 </tr>
 <tr class="odd">
-<td>LMM shocks</td>
-<td>Transposed Cholesky sub-block (wrong correlation)</td>
-<td>Eigen factor loadings, unit diagonal</td>
-</tr>
-<tr class="even">
-<td>LMM fixings</td>
-<td>Recorded only if the grid hit the date (mostly NA)</td>
-<td>Every fixing date is a grid point</td>
-</tr>
-<tr class="odd">
-<td>Swaptions</td>
-<td>Each forward taken at its own fixing; deterministic discounting</td>
-<td>Forwards at expiry; numeraire deflation</td>
-</tr>
-<tr class="even">
-<td>Rebonato</td>
-<td>Normal variance, wrong weights, circular test</td>
-<td>Black variance, frozen weights, tested vs MC</td>
-</tr>
-<tr class="odd">
-<td>Bermudan</td>
-<td>European price returned to make a test pass (m10)</td>
-<td>LSM with policy, out-of-sample bound, dual upper bound</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">0.2</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">0.6</td>
+<td style="text-align: right;">0.5</td>
 </tr>
 </tbody>
 </table>
-</section>
-<section id="limitations" class="level2">
-<h2 class="anchored" data-anchor-id="limitations">9. Limitations</h2>
-<ul>
-<li><strong>Single-curve LMM.</strong> Bonds come from simulated forwards; the OIS-projection basis is not modelled.</li>
-<li><strong>Lognormal forwards.</strong> There is no displaced diffusion, so negative rates are not supported.</li>
-<li><strong>No smile.</strong> Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.</li>
-<li><strong>Data.</strong> All data is synthetic or illustrative (see <code>inst/extdata/SOURCE.md</code>). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 237 vol bp RMSE.</li>
-<li><strong>Schedules</strong> are unadjusted, and the curve is anchored at spot.</li>
-</ul>
-</section>
-<section id="reproduce" class="level2">
-<h2 class="anchored" data-anchor-id="reproduce">Reproduce</h2>
-<pre><code>R CMD build . &amp;&amp; R CMD INSTALL rateslmm_0.1.0.tar.gz
-Rscript validation/make_figures.R
-Rscript validation/run_studies.R report 8
-quarto render validation/validation_report.qmd</code></pre>
+<pre><code>
+## 6. Hull-White 1F (V7)
+
+- The Jamshidian swaption price equals direct numerical integration over the Gaussian state to 1e-8. That integration does not use Jamshidian&#39;s decomposition.
+- Zero-coupon bond options match the Brigo-Mercurio closed form to 1e-12, and the Ho-Lee limit as a -&gt; 0.
+- Calibration to swaption vols generated with known (a, sigma) recovers them.
+
+## 7. Bermudan swaption bounds (V8)
+
+5y Bermudan payer, annual exercise from 1y into the co-terminal swap, ATM strike 3.154%. Longstaff-Schwartz fits the exercise policy, and fresh paths give an out-of-sample lower bound. The Andersen-Broadie dual gives an upper bound by nested simulation (20000 outer x 2000 inner paths).
+
+
+::: {.cell}
+::: {.cell-output-display}
+
+
+|estimate                        |price_bp |se_bp |
+|:-------------------------------|:--------|:-----|
+|LSM in-sample                   |150.22   |0.42  |
+|LSM out-of-sample (lower bound) |150.80   |0.42  |
+|max co-terminal European        |112.56   |      |
+|duality gap                     |1.47     |0.04  |
+|Andersen-Broadie upper bound    |152.27   |0.42  |
+
+
+:::
+:::
+
+
+A small duality gap means the LSM policy is close to optimal: the true price lies between the two bounds.
+
+## 8. Issues found and fixed
+
+| Area | Coursework behaviour | Fix |
+|---|---|---|
+| OIS bootstrap | Intermediate coupons priced on a half-built curve; quotes off by up to 2e-5 | Root-solve each pillar on the final curve |
+| Projection bootstrap | Could not run (Date class lost in a loop); sawtooth forwards | One flat forward per segment, solved exactly |
+| Interpolation | Flat DFs past the last pillar (zero forward) | Flat-forward extrapolation |
+| LMM drift | Sum over j &gt;= i with + sign (no valid measure) | Terminal and spot drifts |
+| LMM shocks | Transposed Cholesky sub-block (wrong correlation) | Eigen factor loadings, unit diagonal |
+| LMM fixings | Recorded only if the grid hit the date (mostly NA) | Every fixing date is a grid point |
+| Swaptions | Each forward taken at its own fixing; deterministic discounting | Forwards at expiry; numeraire deflation |
+| Rebonato | Normal variance, wrong weights, circular test | Black variance, frozen weights, tested vs MC |
+| Bermudan | European price returned to make a test pass (m10) | LSM with policy, out-of-sample bound, dual upper bound |
+
+## 9. Limitations
+
+- **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
+- **Lognormal forwards.** There is no displaced diffusion, so negative rates are not supported.
+- **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.
+- **Data.** All data is synthetic or illustrative (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 249 vol bp RMSE.
+- **Schedules** are unadjusted, and the curve is anchored at spot.
+
+## Reproduce
+</code></pre>
+<p>R CMD build . &amp;&amp; R CMD INSTALL rateslmm_0.1.0.tar.gz Rscript validation/make_figures.R Rscript validation/run_studies.R report 8 quarto render validation/validation_report.qmd ```</p>
 </section>
 
 </main>

@@ -62,6 +62,19 @@ L_i + s_i: dL_i = (L_i + s_i)(mu_i dt + sigma_i dW_i).
 
 **Done when** the open item in the README and report is closed with a measured explanation.
 
+**Status: done (2026-12-01).**
+- `swaption_vol_hw2000()` and `lmm_simulate(scheme = "gz")` are implemented and tested.
+- **The gap is explained.** Rebonato's frozen float-leg weights do not fit an annual fixed leg against
+  quarterly floats. The Hull-White (2000) formula matches Monte Carlo (+0.5 vol bp mean over 25 cells,
+  4M paths each), against -20.2 for Rebonato. Day count, Monte Carlo measure/scheme/step/horizon, and
+  curve specifics were ruled out first. A mid-investigation claim that "HW2000 is lower still" came
+  from a quick check with a quarterly fixed leg, and is superseded.
+- **The Glasserman-Zhao claim is confirmed:** deflated bonds stay martingale at one step per period
+  with 40% vols.
+- **A side finding:** a stress case (annual periods, 8%, 50% vol) gives heavy-tailed terminal-measure
+  deflators, where the Monte Carlo SE itself is unreliable. Don't use it to compare schemes.
+- **Not done:** the planned exact per-step variance. Its motivating bias turned out to be noise.
+
 ## C. RFR Forward Market Model
 
 *Lyashenko & Mercurio (2019), "Looking Forward to Backward-Looking Rates".* The forward

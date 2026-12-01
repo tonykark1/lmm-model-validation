@@ -9,7 +9,8 @@ calibrate_correlation_beta(
   quotes,
   vol,
   P0_fix1 = 1,
-  interval = c(1e-04, 3)
+  interval = c(1e-04, 3),
+  approx = c("hw2000", "rebonato")
 )
 }
 \arguments{
@@ -22,6 +23,8 @@ calibrate_correlation_beta(
 \item{P0_fix1}{discount factor to the first fixing}
 
 \item{interval}{search interval for beta}
+
+\item{approx}{swaption-vol approximation: "hw2000" (default) or "rebonato"}
 }
 \value{
 list(beta, fit = quotes with model vols, rmse_bp)
@@ -29,5 +32,11 @@ list(beta, fit = quotes with model vols, rmse_bp)
 \description{
 Classic split: caplets fix the vols (abcd + k_i), swaptions fix the
 correlation. rho_ij = exp(-beta |T_i - T_j|); beta minimises the squared
-Rebonato vol errors.
+swaption vol errors.
+}
+\details{
+The default approximation is Hull-White (2000). The validation report shows
+that Rebonato's frozen float weights understate swaption vols by about 20
+vol bp when the fixed leg is annual and the float leg quarterly, while
+HW2000 matches Monte Carlo.
 }

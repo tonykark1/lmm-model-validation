@@ -42,7 +42,8 @@ study_fixture <- function(N = 20L) {
 #' @param steps_per_period time steps per period
 #' @param beta correlation decay
 #' @param cores worker processes
-#' @return data.frame(expiry, tenor, rebonato, mc, diff_bp, se_bp, accrual)
+#' @return data.frame(expiry, tenor, rebonato, hw2000, mc, diff_bp (Rebonato - MC),
+#'   diff_hw_bp (Hull-White 2000 - MC), se_bp, accrual)
 #' @export
 study_rebonato_gap <- function(n_batches = 4L, n_paths = 40000L, expiries = 1:5, tenors = 1:5,
                                accrual = c("act360", "time"), steps_per_period = 2L, beta = 0.1, cores = 1L) {
@@ -80,8 +81,10 @@ study_rebonato_gap <- function(n_batches = 4L, n_paths = 40000L, expiries = 1:5,
     Ta <- tn$T_fix[grid$a[g]]
     mv <- implied_vol_black(P[g, 1], reb$A0, reb$S0, reb$S0, Ta)
     vega <- reb$A0 * reb$S0 * sqrt(Ta) * stats::dnorm(0.5 * mv * sqrt(Ta))
-    out$rebonato[g] <- reb$vol; out$mc[g] <- mv
+    hw <- swaption_vol_hw2000(tn, grid$a[g], grid$b[g], vf, rho, leg$idx, leg$tau)
+    out$rebonato[g] <- reb$vol; out$hw2000[g] <- hw$vol; out$mc[g] <- mv
     out$diff_bp[g] <- (reb$vol - mv) * 1e4
+    out$diff_hw_bp[g] <- (hw$vol - mv) * 1e4
     out$se_bp[g] <- sqrt(P[g, 2] / n_batches) / vega * 1e4
   }
   out$accrual <- accrual

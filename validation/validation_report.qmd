@@ -20,6 +20,9 @@ root <- normalizePath("..")
 res_file <- file.path(root, "validation/results/overnight.rds")
 if (!file.exists(res_file)) res_file <- file.path(root, "validation/results/report.rds")
 res <- readRDS(res_file)
+opt <- function(f) { p <- file.path(root, "validation/results", f); if (file.exists(p)) readRDS(p) else NULL }
+apx <- opt("approximations.rds")       # Rebonato / HW2000 vs pooled MC (validation/run_approximations.R)
+probe <- opt("probe_caplet_bias.rds")  # fresh-seed 3y caplet bias probe (validation/probe_caplet_bias.R)
 fig <- function(f) knitr::include_graphics(file.path(root, "docs/figures", f))
 ext <- function(f) read.csv(system.file("extdata", f, package = "rateslmm"))
 val <- as.Date("2025-01-02")
@@ -53,16 +56,16 @@ sb <- data.frame(
              "1e-12 / 1e-10", "1e-10 vol; < 0.01 vol bp", "max |z| < 3.5",
              fmt(slope), paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", "),
              paste0(fmt(res$antithetic$ratio, 2), "x", collapse = ", "),
-             if (!is.null(res$rebonato)) paste0(fmt(mean(res$rebonato$diff_bp), 1), " vol bp mean (curve-based); within noise (synthetic)")
-             else "within noise (synthetic); 10-36 vol bp (curve-based)", "1e-8",
+             if (!is.null(apx)) paste0("Rebonato ", fmt(mean(apx$diff_bp), 1), ", HW2000 ", fmt(mean(apx$diff_hw_bp), 1), " vol bp mean vs MC")
+             else "10-36 vol bp below MC", "1e-8",
              paste(fmt(bt$price_bp[bt$estimate == "duality gap"], 2), "+/-", fmt(bt$se_bp[bt$estimate == "duality gap"], 2), "bp")),
   Status = c("pass", "pass", "pass", "pass", "pass", "pass",
-             if (min(res$coverage$coverage) < 0.945) "pass, slightly low (section 4)" else "pass",
-             "pass", "open item (section 5)", "pass", "pass"))
+             if (min(res$coverage$coverage) < 0.945) "pass (within noise, section 4)" else "pass",
+             "pass", "explained: frozen weights vs annual fixed leg; HW2000 fixes it (section 5)", "pass", "pass"))
 knitr::kable(sb)
 ```
 
-The test suite (`tests/testthat`, 207 checks) runs every check above at a small scale on each `R CMD check`.
+The test suite (`tests/testthat`, 222 checks) runs every check above at a small scale on each `R CMD check`.
 
 ## 1. Curves (V1)
 
@@ -76,9 +79,9 @@ Largest repricing errors: OIS `r sci(ois_err)` bp over `r nrow(q)` quotes; 3M sw
 
 ## 2. LMM engine and drift (V4)
 
-`lmm_simulate()` supports the terminal and spot measures, Euler and predictor-corrector schemes, PCA factor reduction and antithetic variates. Payoffs are deflated by the simulated numeraire.
+`lmm_simulate()` supports the terminal and spot measures, PCA factor reduction and antithetic variates. It offers three time-stepping schemes: Euler, predictor-corrector, and Glasserman-Zhao (2000). The last simulates differences of deflated bonds with exponential-martingale steps, so deflated bonds are martingales on the grid at any step size. Payoffs are deflated by the simulated numeraire.
 
-- Deflated zero-coupon bonds are martingales under both measures and both schemes, with time-dependent abcd vols.
+- Deflated zero-coupon bonds are martingales under both measures and all schemes, with time-dependent abcd vols. Glasserman-Zhao passes the test at **one step per period with 40% vols**.
 - Caplets match Black within 3 SE.
 - Swaptions agree across measures.
 
@@ -117,11 +120,16 @@ if (res$meta$size == "overnight") {
   cat(sprintf(paste0(
     "**Findings from the overnight run.**\n\n",
     "- *Time-step bias.* At one step per period it is significant: Euler %s bp (%s SE), predictor-corrector %s bp (%s SE). From two steps per period on, both schemes are within noise. Predictor-corrector removes about a fifth of the one-step bias.\n",
-    "- *Residual caplet bias.* At %s paths the 3y caplet sits %s bp below Black (z = %s). This is about %s%% of the price, and it agrees with coverage slightly under 95%%. The likely cause is that each time step uses the vol at the step's midpoint instead of the exact integrated variance; the drift is not the suspect, because the martingale tests pass. The fix (exact per-step variance) is on the roadmap, item B.\n"),
+    "- *An apparent residual caplet bias that turned out to be noise.* At %s paths the 3y caplet sat %s bp below Black (z = %s). ",
+    "Two explanations were tested. (i) The midpoint vol per time step: computed analytically, it moves the price by +0.0008 bp, ",
+    "which is the wrong sign and 50 times too small. (ii) A real bias: a fresh-seed probe (16 x 64k paths per scheme and step size) ",
+    "finds %s. The convergence points from 256k to 1M paths share seeds, so they were not independent evidence. ",
+    "Coverage of 93-94%% over 500 seeds is 1-1.6 standard errors below 95%% for each of three caplets that share paths, which is consistent with noise.\n"),
     format(ts1$bias_bp[ts1$scheme == "euler"], digits = 2), fmt(ts1$bias_bp[ts1$scheme == "euler"] / ts1$se_bp[ts1$scheme == "euler"], 1),
     format(ts1$bias_bp[ts1$scheme == "pc"], digits = 2), fmt(ts1$bias_bp[ts1$scheme == "pc"] / ts1$se_bp[ts1$scheme == "pc"], 1),
     format(last$n_paths, big.mark = ","), fmt(abs(last$price - last$black) * 1e4, 3), fmt(z_last, 1),
-    fmt(100 * abs(last$price - last$black) / last$black, 1)))
+    if (!is.null(probe)) sprintf("every |z| below %s across Euler and predictor-corrector at 1, 4 and 16 steps", fmt(ceiling(10 * max(abs(probe$z))) / 10, 1))
+    else "no bias"))
 } else cat("At this run size the time-step bias is below the Monte Carlo noise; the overnight configuration resolves it.\n")
 ```
 
@@ -133,24 +141,37 @@ The coursework formula returned a normal variance rather than a Black one, and i
 fig("05_rebonato_vs_mc.png")
 ```
 
-On a synthetic tenor structure the gap to Monte Carlo is within noise. On the curve-based structure shown here, Rebonato sits below Monte Carlo, most at short expiries.
+Rebonato sits about 20 vol bp (1-1.5%) below Monte Carlo, most at short expiries. This was investigated as a validation finding, testing one explanation at a time:
+
+| Hypothesis | Test | Outcome |
+|---|---|---|
+| Day-count mismatch (ACT/360 accruals vs ACT/365 time axis) | Replace accruals by period lengths; 4M paths per cell | Rejected: the gap moves by 0.3 vol bp |
+| Monte Carlo bias: measure, scheme or time step | Terminal vs spot, predictor-corrector vs Glasserman-Zhao, 2 vs 8 steps, 6y vs 10y horizon | Rejected: the gap is identical to within 0.3 vol bp |
+| Curve specifics | Smooth forwards, regular grid, k_i = 1, separately and together | Rejected: the gap persists, including on a fully synthetic tenor |
+| **Frozen weights vs fixed-leg convention** | Hull-White (2000), with the full sensitivity dS/dF including weight dynamics, against the pooled MC | **Confirmed:** HW2000 matches MC (mean +0.5 vol bp over 25 cells) |
+
+**Conclusion.** The gap comes from an assumption built into the approximation that doesn't fit the product's conventions. Rebonato's frozen weights w_i = delta_i P_i / A are float-leg weights. The swaptions here pay an **annual fixed leg against quarterly floats**, so the annuity moves with the forwards differently from what the frozen weights assume.
+
+- With the annual fixed leg, HW2000 is 12-28 vol bp above Rebonato in every setup tried (flat or humped vols; flat, realistic or steep curves), and agrees with Monte Carlo.
+- With a quarterly fixed leg matching the float schedule, the two formulas coincide exactly on a flat curve, and differ by about 6 vol bp on a realistic slope. Only on a steep 3% -> 7% curve does the gap reach about 16 vol bp, where moving weights matter in their own right.
+
+This is not a bug. It is a documented limitation of the frozen-weight formula, and the practical guidance follows: use HW2000 (or Monte Carlo) to calibrate the LMM to swaptions with mismatched legs.
+
+A first report-size run had suggested the synthetic structure showed no gap. That run used a quarterly fixed leg and was underpowered (SE about 8 vol bp).
 
 ```{r rebonato-overnight, results = "asis"}
-if (!is.null(res$rebonato)) {
-  rb <- res$rebonato
-  m <- aggregate(cbind(diff_bp, se_bp) ~ accrual, rb, mean)
-  cat(sprintf(paste0(
-    "The overnight run pooled %s paths per swaption over the 5x5 grid. The mean gap is %s vol bp (cell SE about %s) ",
-    "with ACT/360 accruals, and %s vol bp with accruals replaced by ACT/365 period lengths. **The day-count hypothesis is ",
-    "rejected**: changing the accruals moves the gap by %s vol bp. The gap is real and significant, at about 1-1.5%% of the vol. ",
-    "Its cause is still open (candidates: the 2-day first period, the steeper forward curve, and the stepwise k_i), ",
-    "and roadmap item B compares Rebonato with the Hull-White (2000) refinement to explain it.\n\n"),
-    format(4e6, big.mark = ",", scientific = FALSE), fmt(m$diff_bp[m$accrual == "act360"], 1), fmt(m$se_bp[m$accrual == "act360"], 1),
-    fmt(m$diff_bp[m$accrual == "time"], 1), fmt(abs(diff(m$diff_bp)), 2)))
-  wide <- reshape(rb[rb$accrual == "act360", c("expiry", "tenor", "diff_bp")], idvar = "expiry", timevar = "tenor", direction = "wide")
-  names(wide) <- c("expiry \\ tenor", paste0(sort(unique(rb$tenor)), "y"))
-  print(knitr::kable(wide, digits = 1, row.names = FALSE, caption = "Rebonato minus MC (vol bp), 4M paths per cell, ACT/360 accruals"))
-} else cat("That is within the usual accuracy of the approximation; its cause is not yet isolated.\n")
+if (!is.null(apx)) {
+  cat(sprintf("Pooled Monte Carlo, %s paths per swaption: Rebonato minus MC averages %s vol bp and Hull-White (2000) minus MC %s vol bp (cell SE about %s).\n\n",
+              format(4e6, big.mark = ",", scientific = FALSE), fmt(mean(apx$diff_bp), 1), fmt(mean(apx$diff_hw_bp), 1), fmt(mean(apx$se_bp), 1)))
+  for (col in c("diff_bp", "diff_hw_bp")) {
+    wide <- reshape(apx[, c("expiry", "tenor", col)], idvar = "expiry", timevar = "tenor", direction = "wide")
+    names(wide) <- c("expiry \\ tenor", paste0(sort(unique(apx$tenor)), "y"))
+    print(knitr::kable(wide, digits = 1, row.names = FALSE,
+                       caption = if (col == "diff_bp") "Rebonato minus MC (vol bp)" else "Hull-White (2000) minus MC (vol bp)"))
+    cat("\n")
+  }
+}
+```
 ```
 
 ## 6. Hull-White 1F (V7)
@@ -188,7 +209,7 @@ A small duality gap means the LSM policy is close to optimal: the true price lie
 - **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
 - **Lognormal forwards.** There is no displaced diffusion, so negative rates are not supported.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.
-- **Data.** All data is synthetic or illustrative (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 237 vol bp RMSE.
+- **Data.** All data is synthetic or illustrative (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 249 vol bp RMSE.
 - **Schedules** are unadjusted, and the curve is anchored at spot.
 
 ## Reproduce

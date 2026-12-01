@@ -61,6 +61,44 @@ rebonato_swaption_vol <- function(tenor, a, b, vol, rho, fixed_idx = a:b,
   list(vol = sqrt(var_T / Ta), S0 = sw$S0, A0 = sw$A)
 }
 
+# forward swap rate over forwards a..b as a function of those forwards only
+# (single curve: P_start cancels, so earlier forwards do not enter)
+.swap_rate_of_forwards <- function(Fab, deltas_ab, rel_fixed, tau_fixed) {
+  P <- 1 / cumprod(1 + deltas_ab * Fab)          # P(T_a, T_pay_j) / P(0, T_a)
+  (1 - P[length(P)]) / sum(tau_fixed * P[rel_fixed])
+}
+
+#' Hull-White (2000) swaption vol: Rebonato with moving weights
+#'
+#' Writes S = S(F_a, ..., F_b) and uses the full sensitivity dS/dF_k, which
+#' includes how the weights move with the forwards, instead of the frozen
+#' weights w_k. With z_k = (dS/dF_k) F_k / S0, the Black variance is
+#'   v^2 T_a = sum_kl z_k z_l rho_kl int_0^T_a sigma_k sigma_l dt.
+#' The gradient is taken by central differences on the exact swap-rate
+#' function, so it is exact up to O(h^2).
+#'
+#' Reference: Hull & White (2000), "Forward rate volatilities, swap rate
+#' volatilities, and the implementation of the LIBOR market model".
+#' @inheritParams rebonato_swaption_vol
+#' @return list(vol, S0, A0, z) with z the normalised sensitivities
+#' @export
+swaption_vol_hw2000 <- function(tenor, a, b, vol, rho, fixed_idx = a:b,
+                                tau_fixed = tenor$deltas[fixed_idx], P0_fix1 = 1) {
+  sw <- .lmm_swap_setup(tenor, a, b, fixed_idx, tau_fixed, P0_fix1)
+  Ta <- tenor$T_fix[a]
+  if (Ta <= 0) stop("swaption expiry must be after time 0")
+  idx <- sw$idx; Fab <- tenor$F0[idx]; d <- tenor$deltas[idx]; rel <- fixed_idx - a + 1L
+  S <- function(x) .swap_rate_of_forwards(x, d, rel, tau_fixed)
+  grad <- vapply(seq_along(idx), function(k) {
+    h <- 1e-6 * max(abs(Fab[k]), 1e-4); up <- dn <- Fab; up[k] <- up[k] + h; dn[k] <- dn[k] - h
+    (S(up) - S(dn)) / (2 * h)
+  }, numeric(1))
+  z <- grad * Fab / sw$S0
+  C <- .lmm_vol_cov_integral(vol, idx, Ta)
+  var_T <- sum(outer(z, z) * rho[idx, idx] * C)
+  list(vol = sqrt(var_T / Ta), S0 = sw$S0, A0 = sw$A, z = z)
+}
+
 #' Map (expiry, tenor) in years to forward indices a..b
 #'
 #' a = forward whose fixing is closest to the expiry; b = last forward ending
@@ -93,21 +131,30 @@ tenor_years <- function(x) {
 #'
 #' Classic split: caplets fix the vols (abcd + k_i), swaptions fix the
 #' correlation. rho_ij = exp(-beta |T_i - T_j|); beta minimises the squared
-#' Rebonato vol errors.
+#' swaption vol errors.
+#'
+#' The default approximation is Hull-White (2000). The validation report shows
+#' that Rebonato's frozen float weights understate swaption vols by about 20
+#' vol bp when the fixed leg is annual and the float leg quarterly, while
+#' HW2000 matches Monte Carlo.
 #' @param quotes data.frame(a, b, vol[, m]) ; m = float periods per fixed coupon
 #' @param tenor tenor structure (T_fix, deltas, F0)
 #' @param vol vol vector or function, as in lmm_simulate()
 #' @param P0_fix1 discount factor to the first fixing
 #' @param interval search interval for beta
+#' @param approx swaption-vol approximation: "hw2000" (default) or "rebonato"
 #' @return list(beta, fit = quotes with model vols, rmse_bp)
 #' @export
-calibrate_correlation_beta <- function(tenor, quotes, vol, P0_fix1 = 1, interval = c(1e-4, 3)) {
+calibrate_correlation_beta <- function(tenor, quotes, vol, P0_fix1 = 1, interval = c(1e-4, 3),
+                                       approx = c("hw2000", "rebonato")) {
+  approx <- match.arg(approx)
+  swpvol <- if (approx == "hw2000") swaption_vol_hw2000 else rebonato_swaption_vol
   m <- if (is.null(quotes$m)) rep(1L, nrow(quotes)) else quotes$m
   model_vols <- function(beta) {
     rho <- build_correlation(tenor$T_fix, beta)
     vapply(seq_len(nrow(quotes)), function(r) {
       leg <- lmm_fixed_leg(quotes$a[r], quotes$b[r], tenor$deltas, m[r])
-      rebonato_swaption_vol(tenor, quotes$a[r], quotes$b[r], vol, rho, leg$idx, leg$tau, P0_fix1)$vol
+      swpvol(tenor, quotes$a[r], quotes$b[r], vol, rho, leg$idx, leg$tau, P0_fix1)$vol
     }, numeric(1))
   }
   opt <- stats::optimize(function(beta) sum((model_vols(beta) - quotes$vol)^2), interval, tol = 1e-10)

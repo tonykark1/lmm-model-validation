@@ -92,7 +92,10 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 #' @param n_paths number of paths (even if antithetic)
 #' @param steps_per_period time steps between consecutive fixing dates
 #' @param measure "terminal" or "spot"
-#' @param scheme "pc" (predictor-corrector drift) or "euler"
+#' @param scheme "pc" (predictor-corrector drift), "euler", or "gz"
+#'   (Glasserman-Zhao 2000: simulates the martingales V_k = D_(k-1) - D_k of
+#'   deflated bonds with an exponential-martingale step, so deflated bonds are
+#'   exact martingales on the grid at any step size; terminal measure only)
 #' @param antithetic use antithetic normals
 #' @param P0_fix1 discount factor from 0 to the first fixing
 #' @param keep_snapshots keep the full forward vector at every fixing date
@@ -105,9 +108,10 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 #' @export
 lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho = NULL, beta = 0.1,
                          n_factors = NULL, n_paths = 10000L, steps_per_period = 4L,
-                         measure = c("terminal", "spot"), scheme = c("pc", "euler"),
+                         measure = c("terminal", "spot"), scheme = c("pc", "euler", "gz"),
                          antithetic = FALSE, P0_fix1 = 1, keep_snapshots = TRUE, seed = NULL) {
   measure <- match.arg(measure); scheme <- match.arg(scheme)
+  if (scheme == "gz" && measure != "terminal") stop("the Glasserman-Zhao scheme is implemented for the terminal measure")
   N <- length(F0)
   stopifnot(length(deltas) == N, length(T_fix) == N)
   if (is.na(T_pay[N])) T_pay[N] <- T_fix[N] + deltas[N]
@@ -159,16 +163,20 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
     Z <- if (antithetic) {
       h <- matrix(stats::rnorm(n_paths / 2 * k), ncol = k); rbind(h, -h)
     } else matrix(stats::rnorm(n_paths * k), ncol = k)
-    dW <- sqrt(dt) * (Z %*% t(B))
-    diff_term <- sweep(dW, 2, sig, `*`) - matrix(0.5 * sig^2 * dt, n_paths, N, byrow = TRUE)
-    mu0 <- drift(L, sig, alive)
-    if (scheme == "pc") {
-      L_pred <- L * exp(mu0 * dt + diff_term)
-      mu <- 0.5 * (mu0 + drift(L_pred, sig, alive))
-    } else mu <- mu0
-    upd <- exp(mu * dt + diff_term)
-    upd[, alive == 0] <- 1
-    L <- L * upd
+    BZ <- Z %*% t(B)                                  # unit-variance correlated shocks
+    if (scheme == "gz") {
+      L <- .gz_step(L, BZ, sig, alive, dmat, U, dt)
+    } else {
+      diff_term <- sweep(sqrt(dt) * BZ, 2, sig, `*`) - matrix(0.5 * sig^2 * dt, n_paths, N, byrow = TRUE)
+      mu0 <- drift(L, sig, alive)
+      if (scheme == "pc") {
+        L_pred <- L * exp(mu0 * dt + diff_term)
+        mu <- 0.5 * (mu0 + drift(L_pred, sig, alive))
+      } else mu <- mu0
+      upd <- exp(mu * dt + diff_term)
+      upd[, alive == 0] <- 1
+      L <- L * upd
+    }
     record(which(abs(T_fix - t1) < 1e-10))
   }
 
@@ -194,6 +202,30 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
        snapshots = snaps, P0_pay = P0_fix1 / cumprod(1 + deltas * F0), P0_fix1 = P0_fix1,
        F0 = F0, deltas = deltas, T_fix = T_fix, T_pay = T_pay, rho = rho_eff,
        measure = measure, scheme = scheme, n_paths = n_paths, antithetic = antithetic)
+}
+
+# One Glasserman-Zhao step under the terminal measure.
+# D_k = P(t, T_pay_k) / P(t, T_pay_N) are martingales; V_k = D_(k-1) - D_k
+# = delta_k L_k D_k is stepped as V * exp(-|nu|^2 dt / 2 + sqrt(dt) nu.Z), with
+# nu_k = sigma_k b_k + sum_(j>k) G_j b_j, G_j = delta_j L_j sigma_j / (1 + delta_j L_j).
+# |nu_k|^2 = sigma_k^2 + 2 sigma_k c_k + Q_k, c = G U (U[j, i] = rho_ij for j > i),
+# Q_k = Q_(k+1) + G_(k+1)^2 + 2 G_(k+1) c_(k+1). Then L_k = V_k / (delta_k D_k).
+.gz_step <- function(L, BZ, sig, alive, dmat, U, dt) {
+  N <- ncol(L); al <- which(alive > 0)
+  if (!length(al)) return(L)
+  M <- outer(seq_len(N), seq_len(N), ">") * 1                  # M[j, k] = 1 if j > k: X %*% M = suffix sums
+  G <- sweep(dmat * L / (1 + dmat * L), 2, sig, `*`)          # zero for dead forwards (sig = 0)
+  cc <- G %*% U
+  Q <- matrix(0, nrow(L), N)
+  if (N > 1) for (k in (N - 1L):1L) Q[, k] <- Q[, k + 1L] + G[, k + 1L]^2 + 2 * G[, k + 1L] * cc[, k + 1L]
+  nu2 <- sweep(2 * cc, 2, sig, `*`) + Q + matrix(sig^2, nrow(L), N, byrow = TRUE)
+  nuZ <- sweep(BZ, 2, sig, `*`) + (G * BZ) %*% M
+  # current V from L (only alive forwards matter; later forwards are all alive)
+  V <- dmat * L * exp(log1p(dmat * L) %*% M)                  # D_k = prod_(j>k) (1 + delta_j L_j)
+  V[, al] <- V[, al] * exp(-0.5 * nu2[, al, drop = FALSE] * dt + sqrt(dt) * nuZ[, al, drop = FALSE])
+  Dnew <- 1 + V %*% M                                          # D_k = 1 + sum_(j>k) V_j
+  L[, al] <- V[, al, drop = FALSE] / (dmat[, al, drop = FALSE] * Dnew[, al, drop = FALSE])
+  L
 }
 
 # mean and standard error of deflated payoffs, scaled by N0

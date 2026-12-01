@@ -1,6 +1,6 @@
 # rates-lmm: a validated LIBOR market model in R
 
-An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark. **Every model is checked by an automated validation suite** of 207 checks and a reproducible [validation report](docs/validation_report.html).
+An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark. **Every model is checked by an automated validation suite** of 222 checks and a reproducible [validation report](docs/validation_report.html).
 
 The project began as CQF-style coursework spread across ten snapshot folders. Consolidating them showed that the original LMM engine, the Rebonato approximation and the Bermudan pricer were wrong, and that their tests could not detect it. This repo is the rewritten, tested version. The list of what was wrong and how it was found is part of the deliverable (see [Issues found and fixed](#issues-found-and-fixed)).
 
@@ -9,7 +9,7 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Area | Implementation |
 |---|---|
 | Curves | OIS bootstrap (exact repricing, log-linear DF); 3M/6M projection curves with OIS discounting |
-| LMM | Terminal and spot measures; Euler or predictor-corrector; PCA factor reduction; antithetic variates; numeraire-deflated pricing |
+| LMM | Terminal and spot measures; Euler, predictor-corrector or Glasserman-Zhao (arbitrage-free) stepping; PCA factor reduction; antithetic variates; numeraire-deflated pricing |
 | Volatility | Rebonato abcd instantaneous vol with per-forward k_i; cap-to-caplet stripping |
 | Calibration | Caplets fix the vols; swaptions fix the correlation decay through the Rebonato formula |
 | Products | Caplets, European payer swaptions (any fixed-leg frequency), Bermudan swaptions |
@@ -23,9 +23,9 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | OIS / projection quotes reprice on the final curve | 1.8e-12 bp / exact |
 | Deflated bonds are martingales (2 measures x 2 schemes, time-dependent vol) | all z-scores within 3.5 SE |
 | Terminal vs spot measure prices agree | within 3 SE |
-| Caplets: Monte Carlo vs Black | within 3 SE; 95% intervals cover 93-94% over 500 seeds (small residual bias, see below) |
+| Caplets: Monte Carlo vs Black | within 3 SE; 95% intervals cover 93-94% over 500 seeds (within noise; a fresh-seed probe found no bias) |
 | Monte Carlo error vs paths, 1k to 1M paths | slope -0.496 (theory -0.5); antithetics cut variance 1.36-1.47x |
-| Rebonato swaption vol vs Monte Carlo | within noise on a synthetic structure; ~20 vol bp gap (1-1.5%) on the curve-based one, significant at 4M paths; day-count cause ruled out (open item) |
+| Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean; the gap is explained by frozen weights against an annual fixed leg |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp; duality gap 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 
@@ -53,7 +53,7 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 ```
 R/                      package source (curves_*, vol_*, lmm_*, hw1f, bermudan_lsm, validation_studies)
 man/                    help pages, generated from roxygen comments
-tests/testthat/         207 checks; R CMD check --as-cran is clean (about 2.5 min)
+tests/testthat/         222 checks; R CMD check --as-cran is clean (about 2.5 min)
 inst/extdata/           synthetic / illustrative data, with SOURCE.md
 validation/             report source, figure script, study runner, saved results
 docs/                   rendered validation report and figures
@@ -79,18 +79,23 @@ beyond the report-size run:
 
 - **Time-step bias** is significant at one step per period (Euler 4.2 SE, predictor-corrector 3.4 SE),
   and within noise from two steps on.
-- **A residual caplet bias** of 0.044 bp (0.4% of price, z = -2.4) shows up at 1M paths. This matches
-  93-94% interval coverage. The likely cause is midpoint vol per time step instead of exact integrated
-  variance (roadmap item B).
-- **The Rebonato gap** (~20 vol bp) is real. Replacing ACT/360 accruals with ACT/365 periods moves it
-  by only 0.3 vol bp, so the day-count explanation is rejected.
+- **An apparent caplet bias** (0.044 bp, z = -2.4 at 1M paths) turned out to be noise. The midpoint-vol
+  explanation was rejected analytically: it gives +0.0008 bp, the wrong sign and 50 times too small. A
+  fresh-seed probe with 1M paths per cell found no bias at any step size (all |z| < 0.7). The 256k-1M
+  convergence points share seeds, which made the fluctuation look persistent.
+- **The Rebonato gap** (~20 vol bp, 1-1.5% of the vol) is explained. It is the same across measures,
+  schemes, step sizes, horizons, day counts and curve shapes, and the Hull-White (2000) formula with
+  moving weights matches Monte Carlo (+0.5 vol bp mean over 25 cells). Rebonato's frozen float-leg
+  weights do not fit swaptions that pay an annual fixed leg against quarterly floats (+12 to +28 vol bp in
+  every setup tried). With matching legs the formulas coincide on a flat curve and are within about 6 vol bp
+  on a realistic slope. See section 5 of the report for the hypothesis table.
 
 ## Limitations
 
 - **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
 - **Lognormal forwards.** There is no displaced diffusion, so negative rates are not supported.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen.
-- **Data.** All data is synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit leaves 237 vol bp RMSE, and the pipeline reports it.
+- **Data.** All data is synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit (Hull-White 2000) leaves 249 vol bp RMSE, and the pipeline reports it.
 - **Schedules** are unadjusted, and the curve is anchored at spot.
 
 ## License

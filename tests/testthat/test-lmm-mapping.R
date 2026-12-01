@@ -56,7 +56,7 @@ test_that("V6: correlation calibration recovers a known beta", {
     leg <- lmm_fixed_leg(g$a[r], g$b[r], tn$deltas, 4L)
     rebonato_swaption_vol(tn, g$a[r], g$b[r], vol, rho_true, leg$idx, leg$tau)$vol
   }, numeric(1))
-  cal <- calibrate_correlation_beta(tn, g, vol)
+  cal <- calibrate_correlation_beta(tn, g, vol, approx = "rebonato")
   expect_equal(cal$beta, 0.35, tolerance = 1e-5)
   expect_lt(cal$rmse_bp, 1e-3)
 })

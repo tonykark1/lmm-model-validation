@@ -16,7 +16,7 @@ lmm_simulate(
   n_paths = 10000L,
   steps_per_period = 4L,
   measure = c("terminal", "spot"),
-  scheme = c("pc", "euler"),
+  scheme = c("pc", "euler", "gz"),
   antithetic = FALSE,
   P0_fix1 = 1,
   keep_snapshots = TRUE,
@@ -47,7 +47,10 @@ the vector of instantaneous vols at time t}
 
 \item{measure}{"terminal" or "spot"}
 
-\item{scheme}{"pc" (predictor-corrector drift) or "euler"}
+\item{scheme}{"pc" (predictor-corrector drift), "euler", or "gz"
+(Glasserman-Zhao 2000: simulates the martingales V_k = D_(k-1) - D_k of
+deflated bonds with an exponential-martingale step, so deflated bonds are
+exact martingales on the grid at any step size; terminal measure only)}
 
 \item{antithetic}{use antithetic normals}
 

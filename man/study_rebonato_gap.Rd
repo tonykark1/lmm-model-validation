@@ -31,7 +31,8 @@ study_rebonato_gap(
 \item{cores}{worker processes}
 }
 \value{
-data.frame(expiry, tenor, rebonato, mc, diff_bp, se_bp, accrual)
+data.frame(expiry, tenor, rebonato, hw2000, mc, diff_bp (Rebonato - MC),
+  diff_hw_bp (Hull-White 2000 - MC), se_bp, accrual)
 }
 \description{
 Pools independent 40k-path runs over an expiry x tenor grid of ATM

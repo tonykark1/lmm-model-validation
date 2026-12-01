@@ -70,6 +70,7 @@ export(swap_annuity_and_forward)
 export(swaption_black_price_greeks)
 export(swaption_grid_indices)
 export(swaption_vol_from_surface)
+export(swaption_vol_hw2000)
 export(tenor_from_projection)
 export(tenor_years)
 importFrom(stats,
