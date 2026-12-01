@@ -51,7 +51,8 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 ## Layout
 
 ```
-R/                      package source, roxygen-documented (man/ is generated) (curves_*, vol_*, lmm_*, hw1f, bermudan_lsm, validation_studies)
+R/                      package source (curves_*, vol_*, lmm_*, hw1f, bermudan_lsm, validation_studies)
+man/                    help pages, generated from roxygen comments
 tests/testthat/         207 checks; R CMD check --as-cran is clean (about 2.5 min)
 inst/extdata/           synthetic / illustrative data, with SOURCE.md
 validation/             report source, figure script, study runner, saved results
