@@ -166,3 +166,4 @@ dev.off()
 cat("written:", list.files(out), "\n")
 
 source("validation/fig_hedge.R")
+source("validation/fig_cross_model.R")

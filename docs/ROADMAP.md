@@ -124,6 +124,19 @@ decays to zero at T_i, so the rate is only fully known at payment.
 **Done when** the report has a model-risk section: same instrument, same Europeans,
 different Bermudan, with the mechanism explained.
 
+**Status: done (2026-12-01).** Report section 9, figure 7, `tests/testthat/test-hw1f-tree.R`,
+`validation/run_cross_model.R`. Calibration used HW2000 rather than Rebonato, per item B.
+- The tree reprices bonds to 1e-13 and Europeans within 0.3 bp of Jamshidian, which itself
+  matches direct integration to 1e-9.
+- Same Europeans (max 112 bp): HW1F 170 bp vs LMM 150 bp (beta = 0.1). Both premiums grow with
+  intertemporal decorrelation: beta in the LMM (37 bp at one factor, 52 bp at beta = 1),
+  mean reversion in HW1F (28 bp at a = 0, 58 bp at the fitted a = 0.51).
+- Expectation corrected: the one-factor LMM does not converge to HW1F. Both are one-factor, but
+  cross-date correlation comes from mean reversion in HW1F and from the vol term structure in
+  the LMM. They match at a of about 0.15.
+- The LSM duality gap grows with decorrelation (0.06 / 1.6 / 10 bp at beta = 0 / 0.1 / 1), so a
+  richer regression basis is needed for strongly decorrelated LMMs.
+
 ## E. Choose one, depending on target role
 
 **E1 — Pricing roles: pathwise Greeks** (*Glasserman & Zhao, 1999*)

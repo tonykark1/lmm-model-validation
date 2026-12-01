@@ -51,7 +51,8 @@ sb <- data.frame(
             "V3 Caplet stripping and abcd recovery", "V4 Deflated bonds are martingales (2 measures x 2 schemes)",
             "V5 MC standard error slope", "V5 95% interval coverage (caplets)", "V5 Antithetic variance reduction",
             "V6 Rebonato vs LMM Monte Carlo", "V7 HW1F Jamshidian vs direct integration",
-            "V8 Bermudan duality gap (Andersen-Broadie)", "E2 Delta-hedge error slope; sign of P&L under a 3-pt vol error"),
+            "V8 Bermudan duality gap (Andersen-Broadie)", "E2 Delta-hedge error slope; sign of P&L under a 3-pt vol error",
+            "D HW1F tree vs Jamshidian; HW1F vs LMM Bermudan on the same Europeans"),
   Result = c(paste(sci(ois_err), "bp"), paste(sci(proj_err(p3, "swaps_3m.csv")), "/", sci(proj_err(p6, "swaps_6m.csv")), "bp"),
              "1e-12 / 1e-10", "1e-10 vol; < 0.01 vol bp", "max |z| < 3.5",
              fmt(slope), paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", "),
@@ -61,15 +62,17 @@ sb <- data.frame(
              paste(fmt(bt$price_bp[bt$estimate == "duality gap"], 2), "+/-", fmt(bt$se_bp[bt$estimate == "duality gap"], 2), "bp"),
              if (!is.null(hd <- opt("hedge.rds"))) { ft <- hd$flat$table; hv <- sort(unique(ft$hedge_vol)); top <- max(ft$freq)
                paste0("slope ", fmt(hd$flat$slope[[2]]), "; gains on ", round(100 * ft$p_gain[ft$hedge_vol == hv[3] & ft$freq == top], 1),
-                      "% / ", round(100 * ft$p_gain[ft$hedge_vol == hv[1] & ft$freq == top], 2), "% of paths (vol high / low)") } else "not run"),
+                      "% / ", round(100 * ft$p_gain[ft$hedge_vol == hv[1] & ft$freq == top], 2), "% of paths (vol high / low)") } else "not run",
+             if (!is.null(cm0 <- opt("cross_model.rds"))) sprintf("tree within %s bp; Bermudan HW1F %s vs LMM %s bp",
+               fmt(max(abs(cm0$hw$euro_bp - cm0$hw$euro_jam_bp)), 2), fmt(cm0$hw$berm_bp, 1), fmt(cm0$lmm$berm_bp[cm0$lmm$beta == 0.1], 1)) else "not run"),
   Status = c("pass", "pass", "pass", "pass", "pass", "pass",
              if (min(res$coverage$coverage) < 0.945) "pass (within noise, section 4)" else "pass",
              "pass", "explained: frozen weights vs annual fixed leg; HW2000 fixes it (section 5)", "pass", "pass",
-             "pass (section 8)"))
+             "pass (section 8)", "model risk measured (section 9)"))
 knitr::kable(sb)
 ```
 
-The test suite (`tests/testthat`, 239 checks) runs every check above at a small scale on each `R CMD check`.
+The test suite (`tests/testthat`, 253 checks) runs every check above at a small scale on each `R CMD check`.
 
 ## 1. Curves (V1)
 
@@ -232,7 +235,42 @@ The model-risk point for a validator: **delta-hedging removes path risk but not 
 
 The weights are checked to average 1.0000. The P&L mean is a martingale identity under the annuity measure, so the tests check it at the right vol in a one-forward case, where Black is exact. A residual of under 0.1 bp at high frequency under abcd vols is of the size of the predictor-corrector bias in section 4.
 
-## 9. Issues found and fixed
+## 9. Cross-model Bermudan: Hull-White 1F vs LMM (D)
+
+```{r xm-setup}
+cm <- opt("cross_model.rds")   # validation/run_cross_model.R
+```
+
+```{r xm-body, eval = !is.null(cm), results = "asis"}
+lm_ <- cm$lmm; b01 <- lm_[lm_$beta == 0.1, ]; bd <- cm$bounds
+cat(sprintf("The instrument is the Bermudan payer from section 7: exercise at 1.25y, 2.25y, 3.25y and 4.25y into the swap ending 5.25y, with an annual fixed leg and ATM strike %s%%. Both models are fitted to the same four co-terminal ATM swaption vols, the base LMM's Hull-White 2000 vols of %s%%.\n\n",
+            fmt(100 * cm$strike, 3), paste(fmt(100 * cm$targets$vol), collapse = " / ")))
+cat("- **LMM.** For each correlation decay beta, the vols are rescaled forward group by forward group so that the four Europeans match exactly. beta = 0 is the one-factor model, where all rates are perfectly correlated. The Bermudan is an out-of-sample LSM lower bound, and the Europeans are Monte Carlo prices on the same 50k paths.\n")
+cat(sprintf("- **HW1F.** (a, sigma) are fitted to the same vols, giving a = %s and sigma = %s%%. Two parameters cannot fit four vols exactly: the RMSE is %s vol bp. The Bermudan is priced on a trinomial tree that reprices the curve exactly and matches Jamshidian to within %s bp.\n\n",
+            fmt(cm$hw$a), fmt(100 * cm$hw$sigma, 3), fmt(cm$hw$rmse_bp, 0), fmt(max(abs(cm$hw$euro_bp - cm$hw$euro_jam_bp)), 2)))
+tab <- data.frame(Model = c(sprintf("HW1F, a = %s (tree)", fmt(cm$hw$a)), paste0("LMM, beta = ", lm_$beta, ifelse(lm_$beta == 0, " (one factor)", ""))),
+  `max European bp` = fmt(c(max(cm$hw$euro_bp), lm_$max_euro_bp), 1),
+  `Bermudan bp` = c(fmt(cm$hw$berm_bp, 1), paste(fmt(lm_$berm_bp, 1), "+/-", fmt(lm_$berm_se_bp, 1))),
+  `duality gap bp` = c("exact", ifelse(is.na(match(lm_$beta, bd$beta)), "",
+     paste(fmt(bd$gap_bp[match(lm_$beta, bd$beta)], 2), "+/-", fmt(bd$gap_se_bp[match(lm_$beta, bd$beta)], 2)))),
+  `premium over max European bp` = fmt(c(cm$hw$premium_bp, lm_$premium_bp), 1), check.names = FALSE)
+print(knitr::kable(tab)); cat("\n")
+```
+
+```{r xm-fig, eval = !is.null(cm)}
+fig("07_cross_model_bermudan.png")
+```
+
+**Findings** (`validation/run_cross_model.R`, 2 minutes on 10 cores):
+
+- **Same Europeans, different Bermudan.** The largest co-terminal European is about 112 bp in both models. The Bermudan is about 170 bp under HW1F and 150 bp under the base LMM (beta = 0.1). That is a 20 bp (14%) model-risk spread on one trade, and every European check would pass for both models.
+- **The mechanism is intertemporal correlation.** A Bermudan's value over its best European comes from the option to wait and switch between co-terminal swaps, which depends on how the swap rate at one exercise date moves with the rate at the next. Europeans fix each swap rate's variance to its own expiry, not those cross-date correlations. In the LMM, decorrelation (higher beta) raises the premium from 37 bp (one factor) to 52 bp or more (beta = 1). In HW1F, mean reversion does the same job: the premium rises from 28 bp at a = 0 to 58 bp at the fitted a = 0.51.
+- **One factor is not enough to pin the Bermudan down.** HW1F and the one-factor LMM both have perfectly correlated rates, yet their premiums differ (28-58 bp vs 37 bp). In HW1F the cross-date correlation is set by mean reversion; in the LMM, by the vol term structure. The one-factor LMM matches HW1F at a ≈ 0.15. The HW1F fit chose a = 0.51 only to bend its vol curve towards the targets, and that choice drives the Bermudan.
+- **The LSM lower bound weakens as correlation falls.** The duality gap is 0.06 bp for one factor, 1.6 bp at beta = 0.1 and about 10 bp at beta = 1. With decorrelated rates, the swap rate alone is no longer a sufficient regression state. For beta = 1 the true LMM price lies anywhere in [164, 174] bp, which contains the HW1F number. A validator would ask for a richer basis before relying on that price.
+
+For a validation team: a Bermudan book needs a control on the mean-reversion or correlation input. That input is not observable from the Europeans, so it needs a benchmark model, an independent calibration (for example to Bermudan or CMS-spread quotes), or a model reserve sized like the spread above.
+
+## 10. Issues found and fixed
 
 | Area | Coursework behaviour | Fix |
 |---|---|---|
@@ -246,12 +284,13 @@ The weights are checked to average 1.0000. The P&L mean is a martingale identity
 | Rebonato | Normal variance, wrong weights, circular test | Black variance, frozen weights, tested vs MC |
 | Bermudan | European price returned to make a test pass (m10) | LSM with policy, out-of-sample bound, dual upper bound |
 
-## 10. Limitations
+## 11. Limitations
 
 - **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
 - **Lognormal forwards.** There is no displaced diffusion, so negative rates are not supported.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.
 - **Data.** All data is synthetic or illustrative (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 249 vol bp RMSE.
+- **HW1F** has a constant sigma, so it cannot fit all four co-terminal vols (RMSE about 49 vol bp); a piecewise sigma(t) would fit them exactly.
 - **Schedules** are unadjusted, and the curve is anchored at spot.
 
 ## Reproduce

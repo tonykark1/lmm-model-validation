@@ -284,3 +284,93 @@ study_hedge <- function(n_batches = 4L, n_paths = 20000L, freqs = c(1, 2, 4, 8, 
   }
   out
 }
+
+#' Cross-model Bermudan study: Hull-White 1F tree vs LMM (roadmap D)
+#'
+#' Instrument: the fixture's Bermudan payer (exercise 1.25y, 2.25y, 3.25y,
+#' 4.25y into the swap ending 5.25y, annual fixed leg, ATM strike). The
+#' targets are the co-terminal ATM swaption vols of the base LMM (abcd,
+#' beta = 0.1, Hull-White 2000).
+#'
+#' * LMM: for each beta (0 = one factor, perfect correlation) the vols are
+#'   rescaled so the four co-terminal Europeans hit the targets exactly, then
+#'   the Bermudan is priced by LSM (out-of-sample lower bound) and the
+#'   Europeans by Monte Carlo on the same paths.
+#' * HW1F: (a, sigma) fitted to the targets; the Bermudan and Europeans on the
+#'   tree. Then a sweep over a with sigma refitted.
+#' * Andersen-Broadie upper bounds for the LMM at `ab_betas`.
+#' @param n_paths paths per LSM simulation
+#' @param betas correlation decays for the LMM sweep (0 = one factor)
+#' @param a_grid mean reversions for the HW1F sweep
+#' @param ab_betas betas that get an upper bound (NULL = none)
+#' @param n_outer,n_inner Andersen-Broadie sizes
+#' @param tree_spq tree steps per quarter
+#' @param cores worker processes
+#' @param fx setup from study_fixture()
+#' @return list(targets, hw (calibration and prices), hw_sweep, lmm, bounds)
+#' @export
+study_cross_model <- function(n_paths = 20000L, betas = c(0, 0.02, 0.05, 0.1, 0.2, 0.5, 1),
+                              a_grid = c(0.001, 0.02, 0.05, 0.1, 0.2, 0.4), ab_betas = c(0, 0.1),
+                              n_outer = 200L, n_inner = 200L, tree_spq = 32L, cores = 1L, fx = study_fixture()) {
+  .force_all(environment())
+  ex <- c(5L, 9L, 13L, 17L); b <- 20L; m <- 4L
+  rho0 <- build_correlation(fx$T_fix, fx$beta)
+  legs <- lapply(ex, function(e) lmm_fixed_leg(e, b, fx$deltas, m))
+  tv <- vapply(seq_along(ex), function(g) swaption_vol_hw2000(fx, ex[g], b, fx$vol, rho0, legs[[g]]$idx, legs[[g]]$tau, fx$P0_fix1)$vol, numeric(1))
+  P0 <- lmm_discount_function(fx, fx$P0_fix1)
+  hlegs <- lapply(legs, function(l) list(pay_t = fx$T_pay[l$idx], tau = l$tau))
+  targets <- data.frame(expiry = fx$T_fix[ex], Te = fx$T_fix[ex], vol = tv)
+  K <- (P0(fx$T_fix[ex[1]]) - P0(fx$T_pay[b])) / sum(hlegs[[1]]$tau * P0(hlegs[[1]]$pay_t))
+
+  hw_prices <- function(a, s) {
+    tr <- hw1f_tree(P0, a, s, fx$T_pay[b], 0.25 / tree_spq)
+    eu <- vapply(seq_along(ex), function(g) hw1f_bermudan_tree(tr, fx$T_fix[ex[g]], hlegs[[g]]$pay_t, hlegs[[g]]$tau, K), numeric(1))
+    jam <- vapply(seq_along(ex), function(g) hw1f_swaption_jamshidian(P0, a, s, fx$T_fix[ex[g]], hlegs[[g]]$pay_t, hlegs[[g]]$tau, K), numeric(1))
+    list(euro = eu, euro_jam = jam, berm = hw1f_bermudan_tree(tr, fx$T_fix[ex], hlegs[[1]]$pay_t, hlegs[[1]]$tau, K))
+  }
+  cal <- calibrate_hw1f_t(P0, targets, hlegs)
+  hw <- c(cal, hw_prices(cal$a, cal$sigma))
+  hw_sweep <- do.call(rbind, lapply(a_grid, function(a) {
+    cs <- calibrate_hw1f_t(P0, targets, hlegs, a_fixed = a); pr <- hw_prices(a, cs$sigma)
+    data.frame(a = a, sigma = cs$sigma, rmse_bp = cs$rmse_bp, berm_bp = 1e4 * pr$berm,
+               max_euro_bp = 1e4 * max(pr$euro), premium_bp = 1e4 * (pr$berm - max(pr$euro)))
+  }))
+
+  lmm_setup <- function(beta) {
+    rho <- build_correlation(fx$T_fix, beta)
+    rs <- lmm_coterminal_rescale(fx, ex, b, m, fx$vol, rho, tv, fx$P0_fix1)
+    list(rho = rho, vol = rs$vol, nf = if (beta == 0) 1L else NULL)
+  }
+  sim_of <- function(st, n, seed, antithetic = TRUE)
+    lmm_simulate(fx$F0, fx$deltas, fx$T_fix, fx$T_pay, vol = st$vol, rho = st$rho, n_factors = st$nf,
+                 n_paths = n, steps_per_period = 2L, antithetic = antithetic, P0_fix1 = fx$P0_fix1, seed = seed)
+  lmm <- .study_map(seq_along(betas), function(i) {
+    st <- lmm_setup(betas[i])
+    fit <- price_bermudan_lsm(sim_of(st, n_paths, 8100L + i), ex, b, K, m)
+    oos_sim <- sim_of(st, n_paths, 8200L + i)
+    oos <- price_bermudan_lsm(oos_sim, ex, b, K, m, policy = fit$policy)
+    eu <- vapply(seq_along(ex), function(g) price_swaption_mc(oos_sim, ex[g], b, K, legs[[g]]$idx, legs[[g]]$tau)$price, numeric(1))
+    list(row = data.frame(beta = betas[i], berm_bp = 1e4 * oos$price, berm_se_bp = 1e4 * oos$se,
+                          max_euro_bp = 1e4 * max(eu), premium_bp = 1e4 * (oos$price - max(eu)),
+                          t(stats::setNames(1e4 * eu, paste0("euro_", fx$T_fix[ex], "y")))),
+         policy = fit$policy, lower = oos$price)
+  }, cores)
+  bounds <- NULL
+  for (bb in ab_betas) {
+    i <- match(bb, betas); if (is.na(i)) next
+    chunks <- split(seq_len(n_outer), rep_len(seq_len(max(1L, cores)), n_outer))
+    parts <- .study_map(seq_along(chunks), function(ci) {
+      st <- lmm_setup(bb)
+      outer <- sim_of(st, length(chunks[[ci]]), 8300L + 10L * i + ci, antithetic = FALSE)
+      bermudan_upper_bound_ab(outer, lmm[[i]]$policy, lmm[[i]]$lower, n_outer = length(chunks[[ci]]),
+                              n_inner = n_inner, vol = st$vol, seed = 100L * i + ci)
+    }, cores)
+    g <- unlist(lapply(parts, `[[`, "gaps_deflated")); N0 <- parts[[1]]$N0
+    bounds <- rbind(bounds, data.frame(beta = bb, lower_bp = 1e4 * lmm[[i]]$lower, gap_bp = 1e4 * mean(g) * N0,
+                                       gap_se_bp = 1e4 * stats::sd(g) / sqrt(length(g)) * N0))
+  }
+  list(targets = transform(targets, hw_vol = cal$model_vol), strike = K,
+       hw = list(a = hw$a, sigma = hw$sigma, rmse_bp = hw$rmse_bp, euro_bp = 1e4 * hw$euro,
+                 euro_jam_bp = 1e4 * hw$euro_jam, berm_bp = 1e4 * hw$berm, premium_bp = 1e4 * (hw$berm - max(hw$euro))),
+       hw_sweep = hw_sweep, lmm = do.call(rbind, lapply(lmm, `[[`, "row")), bounds = bounds, n_paths = n_paths)
+}
