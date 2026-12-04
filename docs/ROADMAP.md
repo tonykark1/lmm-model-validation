@@ -1,6 +1,6 @@
 # Roadmap: next extensions
 
-Five extensions, ordered so that each one builds on the previous. Every item keeps the
+Each extension builds on the package's pricing or validation work. Every item keeps the
 project's rule: **no new model without a validation test that would catch it being wrong.**
 Estimates are focused hours. References are from the standard texts; verify them before
 citing them.
@@ -12,6 +12,7 @@ citing them.
 | C | RFR Forward Market Model (SOFR / €STR) | LIBOR has ceased; this is the post-LIBOR version of the model | 10–12 h |
 | D | Cross-model Bermudan: HW1F vs LMM | Classic model-risk exercise | 8 h |
 | E | Hedge-P&L backtest (chosen: validation roles) | Shows how the model behaves as a hedging tool | 6 h |
+| R | Real-data risk backtest | Tests VaR and expected shortfall against observed euro curve moves | Done |
 
 **Before starting:** let the overnight run finish. A changes `lmm_simulate()`, and the running
 workers load the installed package.
@@ -163,6 +164,23 @@ different Bermudan, with the mechanism explained.
   time-varying swap vol. Under flat vols there is almost no floor.
 - With the vol 3 points wrong, the mean P&L matches vega x error (about 14.4 bp). The sign is
   near-certain at 512 rebalances (99-100% of paths), and the spread stays above the right-vol floor.
+
+---
+
+## R: real-data risk backtest
+
+**Status: done (2026-12-03).** Section 10 of the validation report and figure 08 use
+ECB AAA euro-area government curves to test 1-day and 10-day risk forecasts on five
+swap books. The 27 Gaussian variants compare three volatility estimators, three
+forward dynamics and three correlation structures across three rate regimes.
+
+The plain lognormal risk model loses coverage when non-positive forwards enter its
+calibration window. The shifted-lognormal and normal risk variants retain coverage.
+
+Follow-up (done): multivariate Student-t shocks on 8 of the variants, scored with the
+FZ0 joint (VaR, ES) loss and Diebold-Mariano tests. Fat tails bring the mean 1-day 99%
+breach rate from 1.71% to 1.15% (5 df) and never score significantly worse at 1 day.
+Item A tracks displaced diffusion for the pricing and calibration engine.
 
 ---
 

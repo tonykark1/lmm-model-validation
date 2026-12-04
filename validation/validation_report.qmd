@@ -23,6 +23,11 @@ res <- readRDS(res_file)
 opt <- function(f) { p <- file.path(root, "validation/results", f); if (file.exists(p)) readRDS(p) else NULL }
 apx <- opt("approximations.rds")       # Rebonato / HW2000 vs pooled MC (validation/run_approximations.R)
 probe <- opt("probe_caplet_bias.rds")  # fresh-seed 3y caplet bias probe (validation/probe_caplet_bias.R)
+risk <- opt("risk_backtest.rds")
+risk_t <- opt("risk_backtest_t.rds")
+risk_periods <- c(pre2014 = "Pre-2014", neg2014_2021 = "2014–21", post2022 = "2022+")
+risk_books <- c(pay2 = "2y payer", pay5 = "5y payer", pay10 = "10y payer",
+                steep2s10s = "2s10s steepener", fly2s5s10s = "2s5s10s butterfly")
 fig <- function(f) knitr::include_graphics(file.path(root, "docs/figures", f))
 ext <- function(f) read.csv(system.file("extdata", f, package = "rateslmm"))
 val <- as.Date("2025-01-02")
@@ -69,10 +74,24 @@ sb <- data.frame(
              if (min(res$coverage$coverage) < 0.945) "pass (within noise, section 4)" else "pass",
              "pass", "explained: frozen weights vs annual fixed leg; HW2000 fixes it (section 5)", "pass", "pass",
              "pass (section 8)", "model risk measured (section 9)"))
+if (!is.null(risk)) {
+  x <- subset(risk$summary, horizon == 1L & dist != "ln")
+  sb <- rbind(sb, data.frame(Check = "R ECB curve, Gaussian 1-day 99% VaR",
+    Result = sprintf("%s–%s%% breaches across %d shifted-lognormal and normal forecasts",
+                     fmt(100 * min(x$rate99)), fmt(100 * max(x$rate99)), nrow(x)),
+    Status = sprintf("Kupiec rejects %d at 5%% (section 10)", sum(x$kupiec_p < 0.05))))
+}
+if (!is.null(risk_t)) {
+  st <- subset(risk_t$summary$all, horizon == 1L); m <- tapply(st$rate99, st$shock, mean)
+  d <- subset(risk_t$dm, horizon == 1L)
+  sb <- rbind(sb, data.frame(Check = "R ECB curve, Student-t vs Gaussian shocks (1-day)",
+    Result = sprintf("mean breach %s%% Gaussian, %s%% t(5), %s%% fitted t", fmt(100 * m[["gauss"]]), fmt(100 * m[["t5"]]), fmt(100 * m[["t_est"]])),
+    Status = sprintf("t better on FZ0 (DM 5%%) in %d of %d pairs (section 10)", sum(d$dm_mean < 0 & d$dm_p < 0.05), nrow(d))))
+}
 knitr::kable(sb)
 ```
 
-The test suite (`tests/testthat`, 253 checks) runs every check above at a small scale on each `R CMD check`.
+On each `R CMD check`, the test suite (`tests/testthat`) checks model identities, pricing benchmarks and the backtest machinery on small cases.
 
 ## 1. Curves (V1)
 
@@ -270,7 +289,104 @@ fig("07_cross_model_bermudan.png")
 
 For a validation team: a Bermudan book needs a control on the mean-reversion or correlation input. That input is not observable from the Europeans, so it needs a benchmark model, an independent calibration (for example to Bermudan or CMS-spread quotes), or a model reserve sized like the spread above.
 
-## 10. Issues found and fixed
+## 10. Real-data risk backtest (ECB euro curve)
+
+The ECB publishes daily Svensson parameters fitted to euro-area AAA-rated central-government bonds. The packaged data span 6 September 2004 through 30 November 2026. A single AAA government curve supplies both discount factors and quarterly forwards as a proxy for euro swap curves. The study therefore omits the government–swap spread and the EURIBOR–€STR basis. [ECB data provenance](../inst/extdata/ecb/SOURCE.md)
+
+On each forecast date, five books start at par: 2y, 5y and 10y payers, an annuity-weighted 2s10s steepener and a 2s5s10s butterfly. The forecasts use historical daily volatility and correlation and the LMM's risk-neutral terminal-measure drift. The realized P&L comes from repricing against the later ECB curve with the original swap dates and coupons. P&L and forecasts are measured in basis points of notional. One-day tests use every forecast date. Ten-day tests sample every tenth observation to avoid mechanical overlap.
+
+### Gaussian shocks
+
+The 27 variants combine three volatility estimators (250-day and 750-day equal weight, and EWMA with decay 0.97 on a 750-day window), three forward dynamics (lognormal, shifted lognormal with a 200 bp shift, and normal), and three correlation structures (empirical, fitted exponential, and two principal components rescaled to unit diagonal).
+
+```{r risk-paths, eval = !is.null(risk), results = "asis"}
+cat(sprintf("The sample covers **%s** forecast dates from %s through %s.\n\n",
+            format(sum(risk$path_schedule$days), big.mark = ","), risk$dates[1], risk$dates[2]))
+if (!is.null(risk$sensitivity)) {
+  p <- risk$path_schedule
+  s <- risk$sensitivity
+  cat(sprintf("The run used %s paths on the first %s dates (through %s) and %s on the remaining %s. On the first cohort, replacing 200,000 paths with their first 20,000 changed the 99%% VaR breach rate by %s percentage points on average in absolute terms at one day and %s at ten days. The 5%% Kupiec decision changed in %d of %d one-day comparisons and %d of %d ten-day comparisons.\n\n",
+              format(p$n_paths[1], big.mark = ","), format(p$days[1], big.mark = ","), p$to[1],
+              format(p$n_paths[2], big.mark = ","), format(p$days[2], big.mark = ","),
+              fmt(s$mean_abs_delta_pp[1], 3), fmt(s$mean_abs_delta_pp[2], 3),
+              s$decisions_changed[1], s$comparisons[1], s$decisions_changed[2], s$comparisons[2]))
+  cat("\n")
+}
+```
+
+The nominal 99% VaR breach rate is 1%. The table covers the shifted-lognormal and normal variants across all five books. Kupiec tests breach frequency, Christoffersen tests breach independence, and Berkowitz tests the probability integral transforms for distributional calibration. Rejections use a nominal 5% threshold per comparison. The Acerbi–Székely Z2 statistic is diagnostic here. Values below zero indicate that the realized tail losses were high relative to forecast ES.
+
+```{r risk-periods, eval = !is.null(risk)}
+tab <- do.call(rbind, lapply(names(risk_periods), function(period) {
+  x <- subset(risk$by_period[[period]], dist != "ln")
+  do.call(rbind, lapply(split(x, x$horizon), function(d) {
+    data.frame(
+      Period = risk_periods[[period]], Days = d$horizon[1], Observations = d$n[1],
+      `99% VaR breach % (range)` = paste(fmt(100 * range(d$rate99)), collapse = "–"),
+      `Kupiec rejects` = paste(sum(d$kupiec_p < 0.05), nrow(d), sep = "/"),
+      `Christoffersen rejects` = paste(sum(d$christ_p < 0.05), nrow(d), sep = "/"),
+      `Berkowitz rejects` = paste(sum(d$berk_p < 0.05), nrow(d), sep = "/"),
+      `Median ES Z2` = fmt(median(d$es_z2)), check.names = FALSE
+    )
+  }))
+}))
+knitr::kable(tab, row.names = FALSE)
+```
+
+The plain lognormal model cannot be fitted when its lookback contains a zero or negative forward. A longer lookback can delay its return after rates rise. The 2014–21 label marks the negative-rate regime and the 2022+ group includes the transition out of it. The shifted-lognormal and normal risk simulations address this restriction for the backtest. The pricing and calibration extension is tracked in [roadmap item A](../docs/ROADMAP.md#a-displaced-diffusion-lmm-and-normal-vols).
+
+```{r risk-availability, eval = !is.null(risk)}
+a <- risk$lognormal_availability
+available <- sprintf("%d / %d", a$valid, a$days)
+availability <- data.frame(Volatility = c("250-day", "750-day", "EWMA 0.97"))
+for (period in names(risk_periods)) {
+  availability[[risk_periods[[period]]]] <- available[match(
+    paste(c("hist250", "hist750", "ewma97"), period), paste(a$vol, a$period))]
+}
+knitr::kable(availability, caption = "Forecast dates with a usable plain-lognormal fit")
+```
+
+```{r risk-figure, eval = !is.null(risk)}
+fig("08_risk_backtest.png")
+```
+
+### Student-t shocks
+
+Every Gaussian variant breaches its 99% VaR more often than 1%, and the ES test says realized tail losses were larger than forecast. The natural repair is fat-tailed shocks. Eight variants rerun the same dates, books and seeds with multivariate Student-t shocks scaled to unit variance: 250-day and EWMA volatility, shifted-lognormal and normal forwards, full correlation, and either 5 degrees of freedom or degrees of freedom fitted each day by maximum likelihood to the first principal component of the lookback window. One chi-square draw per path and day is shared by all forwards, so large moves arrive together along the curve.
+
+The comparison uses the FZ0 score of Patton, Ziegel and Chen (2019), the consistent joint score for (VaR, ES) at 97.5%; lower is better. Diebold–Mariano tests with Newey–West errors compare the daily scores of each t variant with the Gaussian variant on the same day.
+
+```{r risk-t, eval = !is.null(risk_t), results = "asis"}
+st <- subset(risk_t$summary$all, horizon == 1L)
+tab <- do.call(rbind, lapply(split(st, st$shock), function(d) data.frame(
+  Shocks = c(gauss = "Gaussian", t5 = "Student-t, 5 df", t_est = "Student-t, fitted df")[[d$shock[1]]],
+  `99% VaR breach % (range)` = paste(fmt(100 * range(d$rate99)), collapse = "–"),
+  `Mean breach %` = fmt(100 * mean(d$rate99)),
+  `Kupiec rejects` = paste(sum(d$kupiec_p < 0.05), nrow(d), sep = "/"),
+  `Median ES Z2` = fmt(median(d$es_z2)), `Mean FZ0` = fmt(mean(d$fz0), 3), check.names = FALSE)))
+tab <- tab[match(c("Gaussian", "Student-t, 5 df", "Student-t, fitted df"), tab$Shocks), ]
+print(knitr::kable(tab, row.names = FALSE, caption = "One-day forecasts, 2007–2026, 4 variants x 5 books per row"))
+dm <- subset(risk_t$dm, horizon == 1L)
+for (sh in c("t5", "t_est")) {
+  d <- dm[dm$shock == sh, ]
+  cat(sprintf("
+- **%s vs Gaussian (1-day FZ0):** lower score in %d of %d variant-book pairs; significantly lower (DM, 5%%) in %d, significantly higher in %d.",
+              c(t5 = "t, 5 df", t_est = "t, fitted df")[[sh]], sum(d$dm_mean < 0), nrow(d),
+              sum(d$dm_mean < 0 & d$dm_p < 0.05), sum(d$dm_mean > 0 & d$dm_p < 0.05)))
+}
+nu <- risk_t$nu
+cat(sprintf("
+- **Fitted degrees of freedom:** median %s (interquartile range %s–%s) across dates and variants.
+
+",
+            fmt(median(nu$nu), 1), fmt(quantile(nu$nu, 0.25), 1), fmt(quantile(nu$nu, 0.75), 1)))
+```
+
+```{r risk-t-figure, eval = !is.null(risk_t)}
+fig("09_risk_backtest_t.png")
+```
+
+## 11. Issues found and fixed
 
 | Area | Coursework behaviour | Fix |
 |---|---|---|
@@ -284,12 +400,13 @@ For a validation team: a Bermudan book needs a control on the mean-reversion or 
 | Rebonato | Normal variance, wrong weights, circular test | Black variance, frozen weights, tested vs MC |
 | Bermudan | European price returned to make a test pass (m10) | LSM with policy, out-of-sample bound, dual upper bound |
 
-## 11. Limitations
+## 12. Limitations
 
 - **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
-- **Lognormal forwards.** There is no displaced diffusion, so negative rates are not supported.
+- **Pricing and calibration.** The pricing LMM uses undisplaced lognormal forwards and requires positive rates.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.
-- **Data.** All data is synthetic or illustrative (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 249 vol bp RMSE.
+- **Data.** Pricing and calibration use synthetic or illustrative inputs (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 249 vol bp RMSE.
+- **Risk backtest.** The ECB AAA sovereign curve proxies for swaps. The forecasts use risk-neutral drift and omit swap basis, transaction costs and liquidity effects.
 - **HW1F** has a constant sigma, so it cannot fit all four co-terminal vols (RMSE about 49 vol bp); a piecewise sigma(t) would fit them exactly.
 - **Schedules** are unadjusted, and the curve is anchored at spot.
 
@@ -297,7 +414,12 @@ For a validation team: a Bermudan book needs a control on the mean-reversion or 
 
 ```
 R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz
-Rscript validation/make_figures.R
 Rscript validation/run_studies.R report 8
-quarto render validation/validation_report.qmd
+Rscript validation/run_risk_backtest.R 20 20000 10
+Rscript validation/score_risk_backtest.R 1370
+Rscript validation/run_risk_backtest_t.R 20 20000
+Rscript validation/score_risk_t.R
+Rscript validation/make_figures.R
+cd validation
+quarto render validation_report.qmd
 ```

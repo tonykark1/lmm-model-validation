@@ -167,3 +167,5 @@ cat("written:", list.files(out), "\n")
 
 source("validation/fig_hedge.R")
 source("validation/fig_cross_model.R")
+source("validation/fig_risk_backtest.R")
+source("validation/fig_risk_backtest_t.R")

@@ -1,6 +1,6 @@
 # rates-lmm: a validated LIBOR market model in R
 
-An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark. **Every model is checked by an automated validation suite** of 253 checks and a reproducible [validation report](docs/validation_report.html).
+An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark. **Every model is checked by an automated validation suite** and a reproducible [validation report](docs/validation_report.html).
 
 The project began as CQF-style coursework spread across ten snapshot folders. Consolidating them showed that the original LMM engine, the Rebonato approximation and the Bermudan pricer were wrong, and that their tests could not detect it. This repo is the rewritten, tested version. The list of what was wrong and how it was found is part of the deliverable (see [Issues found and fixed](#issues-found-and-fixed)).
 
@@ -13,6 +13,7 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Volatility | Rebonato abcd instantaneous vol with per-forward k_i; cap-to-caplet stripping |
 | Calibration | Caplets fix the vols; swaptions fix the correlation decay through the Hull-White (2000) formula (Rebonato optional) |
 | Hedging | Delta-hedge backtest of a swaption with the forward swap along LMM paths, at any rebalancing frequency and hedge vol |
+| Real-data risk | One-day and ten-day VaR and expected shortfall for five swap books using the ECB AAA euro-area curve |
 | Products | Caplets, European payer swaptions (any fixed-leg frequency), Bermudan swaptions |
 | Bermudan | Longstaff-Schwartz with a reusable exercise policy, an out-of-sample lower bound, and an Andersen-Broadie upper bound by nested simulation |
 | Benchmark | Hull-White 1F: Jamshidian swaption pricing, calibration, and a trinomial tree for Bermudans |
@@ -31,12 +32,14 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols); with a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
 | Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a 20 bp model-risk spread from mean reversion vs correlation, which the Europeans do not pin down |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp; duality gap 1.47 +/- 0.04 bp (20k x 2k nested paths) |
+| ECB euro curve risk, 27 Gaussian variants | See the period breakdown and lognormal availability in section 10 of the [validation report](docs/validation_report.html) |
+| ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t; t(5) has a lower FZ0 score in all 20 pairs, significantly lower in 13 |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
 ![drift check](docs/figures/04_drift_check.png)
 
-More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png).
+More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png).
 
 ## Issues found and fixed
 
@@ -56,8 +59,8 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 ```
 R/                      package source (curves_*, vol_*, lmm_*, hw1f, hw1f_tree, bermudan_lsm, hedge_backtest, validation_studies)
 man/                    help pages, generated from roxygen comments
-tests/testthat/         253 checks; R CMD check --as-cran is clean (about 2.5 min)
-inst/extdata/           synthetic / illustrative data, with SOURCE.md
+tests/testthat/         package regression tests; run with R CMD check --as-cran
+inst/extdata/           synthetic / illustrative inputs and ECB AAA curve data, with SOURCE.md
 validation/             report source, figure script, study runner, saved results
 docs/                   rendered validation report and figures
 scripts/run_all.R       end-to-end pipeline: curves -> HW1F -> caps -> abcd -> correlation
@@ -67,14 +70,25 @@ scripts/run_all.R       end-to-end pipeline: curves -> HW1F -> caps -> abcd -> c
 
 ```sh
 R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz
-Rscript -e "testthat::test_dir('tests/testthat', package = 'rateslmm', load_package = 'installed')"
+R CMD check --as-cran rateslmm_0.1.0.tar.gz
 Rscript scripts/run_all.R
 Rscript validation/make_figures.R                 # about 4 min
 Rscript validation/run_studies.R report 8         # about 2 min on 8 cores
 Rscript validation/run_hedge.R 10                 # hedge backtest, about 2 min on 10 cores
 Rscript validation/run_cross_model.R 10           # HW1F vs LMM Bermudan, about 2 min on 10 cores
-quarto render validation/validation_report.qmd    # then move the HTML to docs/
+Rscript validation/run_risk_backtest.R 20 20000 10 # ECB risk, checkpointed
+Rscript validation/fig_risk_backtest.R             # figure 08 after the ECB run
+Rscript validation/run_risk_backtest_t.R 20 20000  # Student-t shocks, about 1 h on 20 cores
+Rscript validation/score_risk_t.R                  # t vs Gaussian, FZ0 Diebold-Mariano
+Rscript validation/fig_risk_backtest_t.R           # figure 09
+cd validation
+quarto render validation_report.qmd                # then move the HTML to docs/
 ```
+
+The example runs all ECB forecasts at 20,000 paths. To reproduce the saved
+mixed-path study from an empty checkpoint directory, run the first 137 chunks
+at 200,000 paths with `RISK_MAX_CHUNKS=137`, then clear that variable and resume at
+20,000 with `RISK_HIGH_PATH_DAYS=1370`. Both runs use 10 forecast dates per chunk.
 
 ### Overnight reference run
 
@@ -98,9 +112,10 @@ beyond the report-size run:
 ## Limitations
 
 - **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
-- **Lognormal forwards.** There is no displaced diffusion, so negative rates are not supported.
+- **Pricing and calibration.** The pricing LMM uses undisplaced lognormal forwards and requires positive rates.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen.
-- **Data.** All data is synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit (Hull-White 2000) leaves 249 vol bp RMSE, and the pipeline reports it.
+- **Data.** Pricing and calibration inputs are synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit (Hull-White 2000) leaves 249 vol bp RMSE, and the pipeline reports it.
+- **Real-data risk.** The ECB AAA government curve proxies for swap curves. Risk forecasts use the terminal-measure drift.
 - **Schedules** are unadjusted, and the curve is anchored at spot.
 
 ## License
