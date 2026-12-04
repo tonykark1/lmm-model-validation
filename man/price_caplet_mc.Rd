@@ -21,4 +21,6 @@ list(price, se)
 \description{
 Payoff delta_i (L_i(T_fix_i) - K)^+ paid at T_pay_i. Its value at the
 fixing date is that payoff times P(T_fix_i, T_pay_i) = 1 / (1 + delta_i L_i).
+For an RFR simulation the payoff uses the compounded rate R_i(T_pay_i) and is
+deflated by the numeraire at T_pay_i.
 }

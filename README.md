@@ -11,7 +11,7 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Area | Implementation |
 |---|---|
 | Curves | OIS bootstrap (exact repricing, log-linear DF); 3M/6M projection curves with OIS discounting |
-| LMM | Terminal and spot measures; Euler, predictor-corrector or Glasserman-Zhao (arbitrage-free) stepping; PCA factor reduction; antithetic variates; numeraire-deflated pricing |
+| LMM | Term rates (LIBOR-style) or compounded overnight rates (€STR/SOFR forward market model); displaced diffusion for negative rates; terminal and spot measures; Euler, predictor-corrector or Glasserman-Zhao (arbitrage-free) stepping; PCA factor reduction; antithetic variates; numeraire-deflated pricing |
 | Volatility | Rebonato abcd instantaneous vol with per-forward k_i; cap-to-caplet stripping |
 | Calibration | Caplets fix the vols; swaptions fix the correlation decay through the Hull-White (2000) formula (Rebonato optional) |
 | Hedging | Delta-hedge backtest of a swaption with the forward swap along LMM paths, at any rebalancing frequency and hedge vol |
@@ -19,6 +19,10 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Products | Caplets, European payer swaptions (any fixed-leg frequency), Bermudan swaptions |
 | Bermudan | Longstaff-Schwartz with a reusable exercise policy, an out-of-sample lower bound, and an Andersen-Broadie upper bound by nested simulation |
 | Benchmark | Hull-White 1F: Jamshidian swaption pricing, calibration, and a trinomial tree for Bermudans |
+
+## LIBOR is gone, so why an LMM?
+
+Because the same engine prices the rates that replaced it. With `rate = "rfr"` the simulator becomes the forward market model of Lyashenko and Mercurio (2019): each forward keeps moving through its accrual period with linearly decaying vol, and a coupon is known only when it is paid, as for €STR or SOFR compounded in arrears. On real €STR fixings (2019–2026) the unknown part of a 3-month compounded rate shrinks during the period almost as the model says. With `shift > 0` the forwards are displaced lognormal, so the model also handles the 2014–2021 negative-rate curves and normal-vol quotes.
 
 ## Validation at a glance
 
@@ -35,13 +39,15 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a 20 bp model-risk spread from mean reversion vs correlation, which the Europeans do not pin down |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp; duality gap 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 | ECB euro curve risk, 27 Gaussian variants | See the period breakdown and lognormal availability in section 10 of the [validation report](docs/validation_report.html) |
+| €STR forward market model: RFR caplets vs Black with decayed variance; real €STR fixings 2019-2026 | MC within 1 SE; the unknown part of a compounded rate decays like (1-f)^1.86 (model 1.5, no-decay 0.5) |
+| Shifted LMM on the ECB curve of 9 Mar 2020 (all forwards -79 to -108 bp) | caplets match shifted Black (max z 1.5); terminal and spot agree; normal-vol round trip 1e-10 |
 | ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t; t(5) has a lower FZ0 score in all 20 pairs, significantly lower in 13 |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
 ![drift check](docs/figures/04_drift_check.png)
 
-More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png).
+More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png).
 
 ## Issues found and fixed
 
@@ -83,6 +89,8 @@ Rscript validation/fig_risk_backtest.R             # figure 08 after the ECB run
 Rscript validation/run_risk_backtest_t.R 20 20000  # Student-t shocks, about 1 h on 20 cores
 Rscript validation/score_risk_t.R                  # t vs Gaussian, FZ0 Diebold-Mariano
 Rscript validation/fig_risk_backtest_t.R           # figure 09
+Rscript validation/run_rfr_shift.R 200000          # RFR + negative rates, about 2 min
+Rscript validation/fig_rfr_shift.R                 # figures 10-11
 cd validation
 quarto render validation_report.qmd                # then move the HTML to docs/
 ```
@@ -114,7 +122,7 @@ beyond the report-size run:
 ## Limitations
 
 - **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
-- **Pricing and calibration.** The pricing LMM uses undisplaced lognormal forwards and requires positive rates.
+- **Shift and RFR.** The displacement is set by hand (no market smiles to calibrate it). The RFR model runs under the terminal measure only.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen.
 - **Data.** Pricing and calibration inputs are synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit (Hull-White 2000) leaves 249 vol bp RMSE, and the pipeline reports it.
 - **Real-data risk.** The ECB AAA government curve proxies for swap curves. Risk forecasts use the terminal-measure drift.

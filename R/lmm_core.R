@@ -107,7 +107,16 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 #'   path-dependent studies such as the hedge backtest
 #' @param horizon stop the simulation at this time; when it is finite the
 #'   function returns NULL (only the observer's side effects matter)
-#' @return list with fixings (paths x N, L_i(T_fix_i)), numeraire (paths x N,
+#' @param rate "term" (LIBOR-style: forward i is fixed at T_fix[i]) or "rfr"
+#'   (forward market model of Lyashenko & Mercurio 2019 for a backward-looking
+#'   compounded rate such as ESTR or SOFR: forward i keeps moving through its
+#'   accrual period, with vol scaled by g_i(t) = min(1, (T_pay_i - t) / delta_i),
+#'   and is known only at T_pay[i]). "rfr" needs the terminal measure.
+#' @param shift displacement s >= 0 (scalar or one per forward): L_i + s_i is
+#'   lognormal, so forwards can go down to -s_i (displaced-diffusion LMM).
+#'   Not available with scheme "gz".
+#' @return list with fixings (paths x N, L_i(T_fix_i)), settled (rate = "rfr":
+#'   R_i(T_pay_i), the compounded rate known at payment), numeraire (paths x N,
 #'   numeraire at each T_fix), numeraire_end (at T_pay[N]), N0, snapshots,
 #'   P0_pay (model bond prices at T_pay), and the inputs
 #' @export
@@ -115,10 +124,15 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
                          n_factors = NULL, n_paths = 10000L, steps_per_period = 4L,
                          measure = c("terminal", "spot"), scheme = c("pc", "euler", "gz"),
                          antithetic = FALSE, P0_fix1 = 1, keep_snapshots = TRUE, seed = NULL,
-                         observer = NULL, horizon = Inf) {
-  measure <- match.arg(measure); scheme <- match.arg(scheme)
+                         observer = NULL, horizon = Inf, rate = c("term", "rfr"), shift = 0) {
+  measure <- match.arg(measure); scheme <- match.arg(scheme); rate <- match.arg(rate)
   if (scheme == "gz" && measure != "terminal") stop("the Glasserman-Zhao scheme is implemented for the terminal measure")
+  if (rate == "rfr" && measure != "terminal") stop("the RFR forward market model is implemented for the terminal measure")
   N <- length(F0)
+  shift <- rep_len(as.numeric(shift), N)
+  if (any(shift < 0)) stop("shift must be non-negative")
+  if (any(shift > 0) && scheme == "gz") stop("the Glasserman-Zhao scheme is implemented without shift")
+  if (any(F0 + shift <= 0)) stop("every F0 must be above -shift")
   stopifnot(length(deltas) == N, length(T_fix) == N)
   if (is.na(T_pay[N])) T_pay[N] <- T_fix[N] + deltas[N]
   if (any(diff(T_fix) <= 0)) stop("T_fix must be strictly increasing")
@@ -136,7 +150,7 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
   sgn <- if (measure == "terminal") -1 else 1
 
   # time grid: every fixing date is a grid point
-  knots <- sort(unique(c(0, T_fix[T_fix > 0])))
+  knots <- sort(unique(c(0, T_fix[T_fix > 0], if (rate == "rfr") T_pay[N])))
   grid <- 0
   for (m in seq_len(length(knots) - 1L)) {
     grid <- c(grid, seq(knots[m], knots[m + 1L], length.out = steps_per_period + 1L)[-1])
@@ -144,11 +158,13 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
 
   L <- matrix(rep(F0, each = n_paths), nrow = n_paths)
   fixings <- matrix(NA_real_, n_paths, N)
+  settled <- if (rate == "rfr") matrix(NA_real_, n_paths, N) else NULL
+  smat <- matrix(shift, n_paths, N, byrow = TRUE)
   snaps <- if (keep_snapshots) vector("list", N) else NULL
   dmat <- matrix(deltas, n_paths, N, byrow = TRUE)
 
   drift <- function(Lm, sig, alive) {
-    G <- dmat * Lm / (1 + dmat * Lm)
+    G <- dmat * (Lm + smat) / (1 + dmat * Lm)
     H <- sweep(G, 2, sig * alive, `*`)       # dead forwards contribute nothing
     sgn * sweep(H %*% U, 2, sig, `*`)
   }
@@ -164,9 +180,11 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
 
   for (s in seq_len(length(grid) - 1L)) {
     t0 <- grid[s]; t1 <- grid[s + 1L]; dt <- t1 - t0
-    alive <- as.numeric(T_fix > t0 + 1e-12)
+    tm <- 0.5 * (t0 + t1)
+    alive <- as.numeric((if (rate == "rfr") T_pay else T_fix) > t0 + 1e-12)
     if (!any(alive > 0)) break
-    sig <- .lmm_vol_at(vol, 0.5 * (t0 + t1), N) * alive
+    sig <- .lmm_vol_at(vol, tm, N) * alive
+    if (rate == "rfr") sig <- sig * .rfr_decay(T_fix, T_pay, t0, t1)
     Z <- if (antithetic) {
       h <- matrix(stats::rnorm(n_paths / 2 * k), ncol = k); rbind(h, -h)
     } else matrix(stats::rnorm(n_paths * k), ncol = k)
@@ -177,14 +195,15 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
       diff_term <- sweep(sqrt(dt) * BZ, 2, sig, `*`) - matrix(0.5 * sig^2 * dt, n_paths, N, byrow = TRUE)
       mu0 <- drift(L, sig, alive)
       if (scheme == "pc") {
-        L_pred <- L * exp(mu0 * dt + diff_term)
+        L_pred <- (L + smat) * exp(mu0 * dt + diff_term) - smat
         mu <- 0.5 * (mu0 + drift(L_pred, sig, alive))
       } else mu <- mu0
       upd <- exp(mu * dt + diff_term)
       upd[, alive == 0] <- 1
-      L <- L * upd
+      L <- (L + smat) * upd - smat
     }
     record(which(abs(T_fix - t1) < 1e-10))
+    if (rate == "rfr") for (i in which(abs(T_pay - t1) < 1e-10)) settled[, i] <- L[, i]
     if (!is.null(observer)) observer(t1, L)
     if (t1 >= horizon - 1e-10) break
   }
@@ -208,10 +227,37 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
     N0 <- 1
   }
 
-  list(fixings = fixings, numeraire = numeraire, numeraire_end = numeraire_end, N0 = N0,
+  list(fixings = fixings, settled = settled, rate = rate, shift = shift, numeraire = numeraire, numeraire_end = numeraire_end, N0 = N0,
        snapshots = snaps, P0_pay = P0_fix1 / cumprod(1 + deltas * F0), P0_fix1 = P0_fix1,
        F0 = F0, deltas = deltas, T_fix = T_fix, T_pay = T_pay, rho = rho_eff,
        measure = measure, scheme = scheme, n_paths = n_paths, antithetic = antithetic)
+}
+
+# RMS of the RFR vol decay g_i(t) = min(1, (T_pay_i - t) / delta_i)^+ over a
+# step [t0, t1], so the step variance sigma^2 g^2 dt is exact for constant sigma
+.rfr_decay <- function(T_fix, T_pay, t0, t1) {
+  d <- T_pay - T_fix
+  G2 <- function(t) {                    # integral of g^2 from 0 to t
+    pre <- pmin(t, T_fix)
+    a <- pmax(pmin(t, T_pay) - T_fix, 0)
+    pre + (d^3 - (d - a)^3) / (3 * d^2)
+  }
+  sqrt(pmax(G2(t1) - G2(t0), 0) / (t1 - t0))
+}
+
+#' Black vol of a compounded RFR caplet in the forward market model
+#'
+#' For constant instantaneous vol sigma and linear decay over the accrual
+#' period [T_start, T_end], the Black variance to T_end is
+#' sigma^2 (T_start + (T_end - T_start) / 3). The returned vol is that
+#' variance spread over T_end, so an RFR caplet always has a lower effective
+#' vol than a term-rate caplet on the same forward.
+#' @param sigma instantaneous vol of the forward
+#' @param T_start,T_end start and end of the accrual period (T_start >= 0)
+#' @export
+rfr_caplet_vol <- function(sigma, T_start, T_end) {
+  stopifnot(all(T_start >= 0), all(T_end > T_start))
+  sigma * sqrt((T_start + (T_end - T_start) / 3) / T_end)
 }
 
 # One Glasserman-Zhao step under the terminal measure.
@@ -252,6 +298,8 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
 #'
 #' Payoff delta_i (L_i(T_fix_i) - K)^+ paid at T_pay_i. Its value at the
 #' fixing date is that payoff times P(T_fix_i, T_pay_i) = 1 / (1 + delta_i L_i).
+#' For an RFR simulation the payoff uses the compounded rate R_i(T_pay_i) and is
+#' deflated by the numeraire at T_pay_i.
 #' @param sim output of lmm_simulate()
 #' @param i forward index
 #' @param K strike
@@ -259,7 +307,14 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
 #' @return list(price, se)
 #' @export
 price_caplet_mc <- function(sim, i, K, call = TRUE) {
-  L <- sim$fixings[, i]; d <- sim$deltas[i]
+  d <- sim$deltas[i]
+  if (identical(sim$rate, "rfr")) {      # compounded rate known and paid at T_pay[i]
+    R <- sim$settled[, i]
+    pay <- d * if (call) pmax(R - K, 0) else pmax(K - R, 0)
+    num_pay <- if (i < length(sim$F0)) sim$numeraire[, i + 1L] else sim$numeraire_end
+    return(.lmm_mc_estimate(sim, pay / num_pay))
+  }
+  L <- sim$fixings[, i]
   pay <- d * if (call) pmax(L - K, 0) else pmax(K - L, 0)
   .lmm_mc_estimate(sim, pay / (1 + d * L) / sim$numeraire[, i])
 }
@@ -268,11 +323,19 @@ price_caplet_mc <- function(sim, i, K, call = TRUE) {
 #' @param sim output of lmm_simulate() (supplies the initial curve)
 #' @param i forward index
 #' @param K strike
-#' @param vol_black Black caplet volatility
+#' @param vol_black Black caplet volatility (of L + shift for a shifted model).
+#'   For an RFR simulation pass the instantaneous vol: the accrual decay is
+#'   applied through rfr_caplet_vol() and the option expires at T_pay[i].
 #' @param call TRUE for a caplet, FALSE for a floorlet
+#' @param shift displacement; defaults to the simulation's
 #' @export
-price_caplet_black <- function(sim, i, K, vol_black, call = TRUE) {
-  sim$P0_pay[i] * sim$deltas[i] * black_price(sim$F0[i], K, vol_black, sim$T_fix[i], call)
+price_caplet_black <- function(sim, i, K, vol_black, call = TRUE, shift = sim$shift[i]) {
+  if (is.null(shift)) shift <- 0
+  Te <- sim$T_fix[i]
+  if (identical(sim$rate, "rfr")) {
+    vol_black <- rfr_caplet_vol(vol_black, sim$T_fix[i], sim$T_pay[i]); Te <- sim$T_pay[i]
+  }
+  sim$P0_pay[i] * sim$deltas[i] * black_price(sim$F0[i] + shift, K + shift, vol_black, Te, call)
 }
 
 # bond prices P(T_fix_a, T_pay_j), j = a..b, from a forward vector (paths x N)

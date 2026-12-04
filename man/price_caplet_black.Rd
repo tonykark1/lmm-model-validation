@@ -4,7 +4,7 @@
 \alias{price_caplet_black}
 \title{Black caplet price consistent with the model's initial curve}
 \usage{
-price_caplet_black(sim, i, K, vol_black, call = TRUE)
+price_caplet_black(sim, i, K, vol_black, call = TRUE, shift = sim$shift[i])
 }
 \arguments{
 \item{sim}{output of lmm_simulate() (supplies the initial curve)}
@@ -13,9 +13,13 @@ price_caplet_black(sim, i, K, vol_black, call = TRUE)
 
 \item{K}{strike}
 
-\item{vol_black}{Black caplet volatility}
+\item{vol_black}{Black caplet volatility (of L + shift for a shifted model).
+For an RFR simulation pass the instantaneous vol: the accrual decay is
+applied through rfr_caplet_vol() and the option expires at T_pay[i].}
 
 \item{call}{TRUE for a caplet, FALSE for a floorlet}
+
+\item{shift}{displacement; defaults to the simulation's}
 }
 \description{
 Black caplet price consistent with the model's initial curve

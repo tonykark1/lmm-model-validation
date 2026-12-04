@@ -24,8 +24,10 @@ Every day from August 2007 to November 2026 (4,925 days), the model forecast 1-d
 
 ![Gaussian vs Student-t by swap book](figures/09_risk_backtest_t.png)
 
+**Beyond LIBOR.** The same engine runs the €STR/SOFR forward market model (rates compounded in arrears). On real €STR fixings, the unknown part of a 3-month compounded rate shrinks through the period almost as the model predicts. A displaced-diffusion option prices caplets on the fully negative ECB curve of March 2020.
+
 ---
 
-**Limitations, stated up front.** Cap and swaption vols are synthetic or illustrative, not market quotes. The real-data backtest uses the ECB AAA government curve as a proxy for swap rates. The pricing LMM is single-curve and lognormal.
+**Limitations, stated up front.** Cap and swaption vols are synthetic or illustrative, not market quotes. The real-data backtest uses the ECB AAA government curve as a proxy for swap rates. The LMM is single-curve, and its displacement for negative rates is set by hand.
 
 Full details: [README](../README.md) · [validation report](validation_report.html)

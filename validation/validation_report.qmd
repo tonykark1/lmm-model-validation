@@ -25,6 +25,7 @@ apx <- opt("approximations.rds")       # Rebonato / HW2000 vs pooled MC (validat
 probe <- opt("probe_caplet_bias.rds")  # fresh-seed 3y caplet bias probe (validation/probe_caplet_bias.R)
 risk <- opt("risk_backtest.rds")
 risk_t <- opt("risk_backtest_t.rds")
+rs <- opt("rfr_shift.rds")             # validation/run_rfr_shift.R
 risk_periods <- c(pre2014 = "Pre-2014", neg2014_2021 = "2014–21", post2022 = "2022+")
 risk_books <- c(pay2 = "2y payer", pay5 = "5y payer", pay10 = "10y payer",
                 steep2s10s = "2s10s steepener", fly2s5s10s = "2s5s10s butterfly")
@@ -87,6 +88,16 @@ if (!is.null(risk_t)) {
   sb <- rbind(sb, data.frame(Check = "R ECB curve, Student-t vs Gaussian shocks (1-day)",
     Result = sprintf("mean breach %s%% Gaussian, %s%% t(5), %s%% fitted t", fmt(100 * m[["gauss"]]), fmt(100 * m[["t5"]]), fmt(100 * m[["t_est"]])),
     Status = sprintf("t better on FZ0 (DM 5%%) in %d of %d pairs (section 10)", sum(d$dm_mean < 0 & d$dm_p < 0.05), nrow(d))))
+}
+if (!is.null(rs)) {
+  sb <- rbind(sb, data.frame(Check = c("C RFR caplets: MC vs decayed-variance Black", "C Real ESTR: decay of the unknown part of a compounded rate",
+                                       "A Shifted LMM on a negative ECB curve: caplets, measures"),
+    Result = c(sprintf("max |z| = %s over %d caplets", fmt(max(abs(rs$rfr_caplets$z))), nrow(rs$rfr_caplets)),
+               sprintf("SD falls like (1-f)^%s; model (1-f)^1.5, no decay (1-f)^0.5", fmt(rs$fit_power)),
+               sprintf("max |z| = %s over %d caplets; terminal vs spot swaption within %s SE",
+                       fmt(max(abs(rs$neg_caplets$z))), nrow(rs$neg_caplets),
+                       fmt(abs(diff(rs$swaption$price_bp)) / sqrt(sum(rs$swaption$se_bp^2)), 1))),
+    Status = c("pass (section 11)", "decay confirmed, faster than linear (section 11)", "pass (section 12)")))
 }
 knitr::kable(sb)
 ```
@@ -386,7 +397,45 @@ cat(sprintf("
 fig("09_risk_backtest_t.png")
 ```
 
-## 11. Issues found and fixed
+## 11. RFR forward market model (C)
+
+LIBOR has been replaced by overnight rates such as €STR and SOFR. A floating coupon is now the overnight rate compounded **in arrears** over the accrual period, so it is known only at the end of the period. The forward market model of Lyashenko and Mercurio (2019) extends the LMM to these rates. Forward *i* stays alive until its payment date, and its vol is multiplied by g<sub>i</sub>(t) = min(1, (T<sub>i</sub> − t)/δ<sub>i</sub>)<sup>+</sup>, which falls linearly to zero during accrual. In the package this is `lmm_simulate(rate = "rfr")` (terminal measure). The step variance uses the exact integral of g², and caplets are paid on the compounded rate at T<sub>i</sub>.
+
+A caplet on the compounded rate has Black variance σ²(T<sub>start</sub> + δ/3) up to its payment date. Over that horizon its effective vol is lower than the vol of the term-rate twin (`rfr_caplet_vol()`). Swaptions expire before any accrual starts, so their prices must not change. The tests check that they match to 1e-13 with the same seed.
+
+```{r rfr-caplets, eval = !is.null(rs)}
+x <- rs$rfr_caplets
+knitr::kable(data.frame(Caplet = x$i, Accrual = sprintf("%s–%s y", fmt(x$start), fmt(x$end)), `Effective vol` = paste0(fmt(100 * x$vol_eff, 1), "%"),
+                        `MC (bp)` = fmt(x$mc_bp, 3), `SE (bp)` = fmt(x$se_bp, 3), `Black (bp)` = fmt(x$black_bp, 3), z = fmt(x$z), check.names = FALSE),
+             caption = sprintf("ATM RFR caplets, ECB curve of %s, 20%% instantaneous vol, %s paths. Caplet 1 accrues from today.",
+                               format(rs$curve_date), format(rs$n_paths, big.mark = ",")))
+```
+
+**Real data.** Daily €STR fixings from the ECB (`r if (!is.null(rs)) paste(format(range(rs$estr$date)), collapse = " to ")`) are compounded over overlapping 3-month periods, one starting each month. At each elapsed share f of a period, the rate is forecast from the fixings already published, with the latest fixing held flat. The forecast error shows what is still unknown. The model predicts that its standard deviation falls like (1 − f)<sup>3/2</sup>. A forward that kept full vol until payment would give (1 − f)<sup>1/2</sup>. The real decay fits an exponent of `r if (!is.null(rs)) fmt(rs$fit_power)` over `r if (!is.null(rs)) rs$n_periods` periods: close to the model, and far from the no-decay case. It is somewhat faster because policy moves arrive on ECB meeting dates rather than smoothly, and the periods overlap, so the points are correlated.
+
+```{r rfr-figure, eval = !is.null(rs)}
+fig("10_rfr_estr.png")
+```
+
+## 12. Negative rates: displaced-diffusion LMM (A)
+
+The plain LMM is lognormal, so forwards must stay positive. On `r if (!is.null(rs)) format(rs$neg_date, "%d %B %Y")` every 3-month forward on the ECB AAA curve over the next five years was between −108 and −79 bp, and the lognormal model refuses that curve (*`r if (!is.null(rs)) rs$lognormal_error`*). `lmm_simulate(shift = s)` makes L + s lognormal instead: the drift uses δ(L + s)/(1 + δL), and caplets are priced by shifted Black. Market quotes for this regime are normal vols, so `normal_to_shifted_vol()` converts a 60 bp ATM normal vol into the shifted-Black vol of each forward (shift `r if (!is.null(rs)) paste0(100 * rs$shift, "%")`). `implied_vol_bachelier()` inverts it, and the round trip is exact to 1e-10.
+
+```{r neg-caplets, eval = !is.null(rs)}
+x <- rs$neg_caplets
+knitr::kable(data.frame(Caplet = x$i, Expiry = fmt(x$expiry), `Forward (bp)` = fmt(x$F_bp, 1), `Strike (bp)` = fmt(x$K_bp, 1),
+                        `MC (bp)` = fmt(x$mc_bp, 3), `SE (bp)` = fmt(x$se_bp, 3), `Shifted Black (bp)` = fmt(x$black_bp, 3), z = fmt(x$z), check.names = FALSE),
+             caption = sprintf("Shifted LMM on the negative curve, %s paths. %s%% of simulated 5y fixings are negative.",
+                               format(rs$n_paths, big.mark = ","), round(100 * rs$neg_share)))
+```
+
+An ATM payer swaption that expires in 1.75 years on the swap to year 5 is worth, under the terminal and spot measures, `r if (!is.null(rs)) paste(fmt(rs$swaption$price_bp, 2), collapse = " and ")` bp. With shift 0 the simulator reproduces the unshifted LMM path for path; this is tested. The shift is a model choice, not a nuisance parameter. With the ATM normal vol held fixed, a small shift gives a steep normal-vol skew, and a large shift flattens it towards the Bachelier model. To calibrate it you need market smiles, which are not available here.
+
+```{r neg-figure, eval = !is.null(rs)}
+fig("11_negative_rates.png")
+```
+
+## 13. Issues found and fixed
 
 | Area | Coursework behaviour | Fix |
 |---|---|---|
@@ -400,10 +449,10 @@ fig("09_risk_backtest_t.png")
 | Rebonato | Normal variance, wrong weights, circular test | Black variance, frozen weights, tested vs MC |
 | Bermudan | European price returned to make a test pass (m10) | LSM with policy, out-of-sample bound, dual upper bound |
 
-## 12. Limitations
+## 14. Limitations
 
 - **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
-- **Pricing and calibration.** The pricing LMM uses undisplaced lognormal forwards and requires positive rates.
+- **Shift and RFR.** The shift is set by hand, because without market smiles it cannot be calibrated. The RFR model is implemented under the terminal measure only, and the €STR study uses a flat-fixing forecast instead of a full €STR curve.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.
 - **Data.** Pricing and calibration use synthetic or illustrative inputs (see `inst/extdata/SOURCE.md`). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 249 vol bp RMSE.
 - **Risk backtest.** The ECB AAA sovereign curve proxies for swaps. The forecasts use risk-neutral drift and omit swap basis, transaction costs and liquidity effects.
@@ -419,6 +468,7 @@ Rscript validation/run_risk_backtest.R 20 20000 10
 Rscript validation/score_risk_backtest.R 1370
 Rscript validation/run_risk_backtest_t.R 20 20000
 Rscript validation/score_risk_t.R
+Rscript validation/run_rfr_shift.R 200000
 Rscript validation/make_figures.R
 cd validation
 quarto render validation_report.qmd

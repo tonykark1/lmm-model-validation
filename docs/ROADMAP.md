@@ -7,15 +7,14 @@ citing them.
 
 | # | Extension | Why | Est. |
 |---|---|---|---|
-| A | Displaced-diffusion LMM + normal-vol quoting | Market quotes normal vols; lognormal cannot handle negative rates | 6–8 h |
-| B | Swaption-approximation and discretisation study | Closes the open 10–36 vol bp Rebonato gap | 8–10 h |
-| C | RFR Forward Market Model (SOFR / €STR) | LIBOR has ceased; this is the post-LIBOR version of the model | 10–12 h |
-| D | Cross-model Bermudan: HW1F vs LMM | Classic model-risk exercise | 8 h |
-| E | Hedge-P&L backtest (chosen: validation roles) | Shows how the model behaves as a hedging tool | 6 h |
+| A | Displaced-diffusion LMM + normal-vol quoting | Market quotes normal vols; lognormal cannot handle negative rates | Done |
+| B | Swaption-approximation and discretisation study | Closes the open 10–36 vol bp Rebonato gap | Done |
+| C | RFR Forward Market Model (SOFR / €STR) | LIBOR has ceased; this is the post-LIBOR version of the model | Done |
+| D | Cross-model Bermudan: HW1F vs LMM | Classic model-risk exercise | Done |
+| E | Hedge-P&L backtest (chosen: validation roles) | Shows how the model behaves as a hedging tool | Done |
 | R | Real-data risk backtest | Tests VaR and expected shortfall against observed euro curve moves | Done |
 
-**Before starting:** let the overnight run finish. A changes `lmm_simulate()`, and the running
-workers load the installed package.
+**Status:** every item is done. The sections below keep the original plans and their done-when criteria.
 
 ---
 

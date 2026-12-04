@@ -22,7 +22,9 @@ lmm_simulate(
   keep_snapshots = TRUE,
   seed = NULL,
   observer = NULL,
-  horizon = Inf
+  horizon = Inf,
+  rate = c("term", "rfr"),
+  shift = 0
 )
 }
 \arguments{
@@ -69,9 +71,20 @@ path-dependent studies such as the hedge backtest}
 
 \item{horizon}{stop the simulation at this time; when it is finite the
 function returns NULL (only the observer's side effects matter)}
+
+\item{rate}{"term" (LIBOR-style: forward i is fixed at T_fix[i]) or "rfr"
+(forward market model of Lyashenko & Mercurio 2019 for a backward-looking
+compounded rate such as ESTR or SOFR: forward i keeps moving through its
+accrual period, with vol scaled by g_i(t) = min(1, (T_pay_i - t) / delta_i),
+and is known only at T_pay[i]). "rfr" needs the terminal measure.}
+
+\item{shift}{displacement s >= 0 (scalar or one per forward): L_i + s_i is
+lognormal, so forwards can go down to -s_i (displaced-diffusion LMM).
+Not available with scheme "gz".}
 }
 \value{
-list with fixings (paths x N, L_i(T_fix_i)), numeraire (paths x N,
+list with fixings (paths x N, L_i(T_fix_i)), settled (rate = "rfr":
+  R_i(T_pay_i), the compounded rate known at payment), numeraire (paths x N,
   numeraire at each T_fix), numeraire_end (at T_pay[N]), N0, snapshots,
   P0_pay (model bond prices at T_pay), and the inputs
 }
