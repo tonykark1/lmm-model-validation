@@ -1,6 +1,6 @@
 # Data sources
 
-All data in this folder is **synthetic or illustrative**. None of it is a market snapshot.
+All data in this folder is **synthetic or illustrative**, except `ecb/` (real ECB yield curves; see `ecb/SOURCE.md`).
 
 | File | What it is | Origin |
 |---|---|---|

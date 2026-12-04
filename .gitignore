@@ -6,3 +6,9 @@
 artifacts/
 *.Rcheck/
 rateslmm_*.tar.gz
+validation/results/risk_chunks/
+validation/results/risk_t_chunks/
+validation/results/risk_backtest*.log
+validation/results/risk_backtest*.err
+validation/results/risk_backtest_raw.rds
+validation/results/risk_backtest_t_raw.rds
