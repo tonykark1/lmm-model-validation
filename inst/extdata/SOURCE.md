@@ -1,6 +1,6 @@
 # Data sources
 
-All data in this folder is **synthetic or illustrative**, except `ecb/` (real ECB yield curves; see `ecb/SOURCE.md`).
+All data in this folder is **synthetic or illustrative**, except `ecb/` (real ECB yield curves; see `ecb/SOURCE.md`) and `estr/` (real €STR fixings; see `estr/SOURCE.md`).
 
 | File | What it is | Origin |
 |---|---|---|
