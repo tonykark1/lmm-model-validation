@@ -14,11 +14,11 @@ an Andersen-Broadie upper bound, and the validation studies behind the
 package's validation report.
 }
 \author{
-\strong{Maintainer}: First Last \email{first.last@example.com}
+\strong{Maintainer}: Antonios Karkantzelis \email{tonykark2003@hotmail.com}
 
 Authors:
 \itemize{
-  \item First Last \email{first.last@example.com}
+  \item Antonios Karkantzelis \email{tonykark2003@hotmail.com}
 }
 
 }
