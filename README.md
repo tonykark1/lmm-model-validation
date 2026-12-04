@@ -4,6 +4,8 @@ An R package (`rateslmm`) that builds multi-curve discount and projection curves
 
 The project began as CQF-style coursework spread across ten snapshot folders. Consolidating them showed that the original LMM engine, the Rebonato approximation and the Bermudan pricer were wrong, and that their tests could not detect it. This repo is the rewritten, tested version. The list of what was wrong and how it was found is part of the deliverable (see [Issues found and fixed](#issues-found-and-fixed)).
 
+**Short on time?** Read the [one-page summary](docs/summary.md): three findings, three figures.
+
 ## What it does
 
 | Area | Implementation |
