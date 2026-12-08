@@ -14,11 +14,11 @@ Consolidating ten coursework snapshots turned up eight defects. The worst: the L
 
 ## 2. Two models fitted to the same market disagree on the Bermudan by 20 bp
 
-Hull-White 1F and the LMM were both calibrated to the same co-terminal European swaptions; the largest of them is worth 112 bp in both models. On the 5y Bermudan they still differ: 170 bp (HW1F) against 150 bp (LMM). The Europeans do not pin down the trade-off between mean reversion and forward correlation, so this 20 bp is genuine model risk. The LMM price is bracketed by a lower and an upper bound 1.5 bp apart (Andersen-Broadie duality gap).
+Hull-White 1F and the LMM were both calibrated to the same co-terminal European swaptions. The largest of them is worth 112 bp in both models. On the 5y Bermudan they still differ: 170 bp (HW1F) against 150 bp (LMM). The Europeans do not pin down the trade-off between mean reversion and forward correlation, so this 20 bp is genuine model risk. The LMM price is bracketed by a lower and an upper bound 1.5 bp apart (Andersen-Broadie duality gap).
 
 ![HW1F vs LMM Bermudan](figures/07_cross_model_bermudan.png)
 
-## 3. On 19 years of real ECB curves, Gaussian VaR is too thin; fat tails fix most of it
+## 3. On 19 years of real ECB curves, Gaussian VaR is too thin. Fat tails fix most of it
 
 Every day from August 2007 to November 2026 (4,925 days), the model forecast 1-day and 10-day VaR and expected shortfall for five swap books. All 27 Gaussian variants breach their 99% VaR more often than 1% (average 1.71%), and the plain lognormal model breaks down in the 2014-2021 negative-rate years. Rerunning with Student-t shocks on the same days and random numbers cuts the average breach rate to 1.15%, and to 1.01% with EWMA volatility. The t version scores better on the joint VaR/ES loss in 20 of 20 comparisons (significantly in 13).
 
