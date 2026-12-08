@@ -8,6 +8,8 @@ Description: OIS and projection-curve bootstrapping, a LIBOR/forward market mode
     calibration, Bermudan swaptions by least-squares Monte Carlo, and risk tools,
     with a validation suite.
 License: MIT + file LICENSE
+URL: https://github.com/tonykark1/lmm-model-validation
+BugReports: https://github.com/tonykark1/lmm-model-validation/issues
 Encoding: UTF-8
 Depends: R (>= 4.2)
 Imports: stats, utils, parallel
