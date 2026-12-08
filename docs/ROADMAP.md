@@ -2,7 +2,7 @@
 
 Each extension builds on the package's pricing or validation work. Every item keeps the
 project's rule: **no new model without a validation test that would catch it being wrong.**
-Estimates are focused hours. References are from the standard texts; verify them before
+Estimates are focused hours. References are from the standard texts. Verify them before
 citing them.
 
 | # | Extension | Why | Est. |
@@ -20,7 +20,7 @@ citing them.
 
 ## A. Displaced-diffusion LMM and normal vols
 
-*Brigo & Mercurio (2006); Rebonato (2002).* Each forward follows a lognormal process in
+*Brigo & Mercurio (2006). Rebonato (2002).* Each forward follows a lognormal process in
 L_i + s_i: dL_i = (L_i + s_i)(mu_i dt + sigma_i dW_i).
 
 **Tasks**
@@ -42,7 +42,7 @@ L_i + s_i: dL_i = (L_i + s_i)(mu_i dt + sigma_i dW_i).
 
 ## B. Swaption approximations and arbitrage-free discretisation
 
-*Hull & White (2000); Jäckel & Rebonato (2003); Glasserman & Zhao (2000).*
+*Hull & White (2000). Jäckel & Rebonato (2003). Glasserman & Zhao (2000).*
 
 **Tasks**
 1. `swaption_vol_hw2000()`: Hull-White refinement. Weights include dS/dF_i terms instead of
@@ -104,7 +104,7 @@ decays to zero at T_i, so the rate is only fully known at payment.
 
 ## D. Cross-model Bermudan: Hull-White 1F vs LMM
 
-*Andersen & Piterbarg (2010); Longstaff, Santa-Clara & Schwartz (2001).*
+*Andersen & Piterbarg (2010). Longstaff, Santa-Clara & Schwartz (2001).*
 
 **Tasks**
 1. `hw1f_tree()`: Hull-White trinomial tree fitted to the OIS curve, with
@@ -141,7 +141,7 @@ different Bermudan, with the mechanism explained.
 
 **E1 — Pricing roles: pathwise Greeks** (*Glasserman & Zhao, 1999*)
 - Pathwise delta and vega for caplets and swaptions in the LMM (differentiate the payoff along
-  the path; the indicator gives a smooth estimator).
+  the path. The indicator gives a smooth estimator).
 - Compare against bump-and-revalue with common random numbers, and against Black analytic
   Greeks.
 - Show the variance of the pathwise estimator vs the bump estimator across bump sizes.
@@ -183,7 +183,7 @@ Item A tracks displaced diffusion for the pricing and calibration engine.
 
 ---
 
-## Order (target: model-validation roles; E2 chosen)
+## Order (target: model-validation roles, E2 chosen)
 
 1. **B** -> milestone: "Rebonato gap explained". It closes the open item, uses the overnight
    results, and benchmarking an approximation against Monte Carlo is core validation work.

@@ -121,7 +121,7 @@ beyond the report-size run:
 
 ## Limitations
 
-- **Single-curve LMM.** Bonds come from simulated forwards; the OIS-projection basis is not modelled.
+- **Single-curve LMM.** Bonds come from simulated forwards. The OIS-projection basis is not modelled.
 - **Shift and RFR.** The displacement is set by hand (no market smiles to calibrate it). The RFR model runs under the terminal measure only.
 - **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen.
 - **Data.** Pricing and calibration inputs are synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit (Hull-White 2000) leaves 249 vol bp RMSE, and the pipeline reports it.
