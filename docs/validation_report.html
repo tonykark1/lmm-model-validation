@@ -2220,9 +2220,9 @@ vertical-align: -.125em;
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
 <colgroup>
-<col style="width: 30%">
+<col style="width: 29%">
+<col style="width: 34%">
 <col style="width: 36%">
-<col style="width: 33%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -2305,7 +2305,7 @@ vertical-align: -.125em;
 <tr class="odd">
 <td style="text-align: left;">R ECB curve, Student-t vs Gaussian shocks (1-day)</td>
 <td style="text-align: left;">mean breach 1.71% Gaussian, 1.15% t(5), 1.36% fitted t</td>
-<td style="text-align: left;">t better on FZ0 (DM 5%) in 21 of 40 pairs (section 10)</td>
+<td style="text-align: left;">t(5) lower FZ0 in 20 of 20 pairs, significantly in 6 after Holm correction (section 10)</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">C RFR caplets: MC vs decayed-variance Black</td>
@@ -3378,7 +3378,7 @@ vertical-align: -.125em;
 </table>
 </div>
 </div>
-<p>The plain lognormal model cannot be fitted when its lookback contains a zero or negative forward. A longer lookback can delay its return after rates rise. The 2014–21 label marks the negative-rate regime and the 2022+ group includes the transition out of it. The shifted-lognormal and normal risk simulations address this restriction for the backtest. The pricing and calibration extension is tracked in <a href="../docs/ROADMAP.md#a-displaced-diffusion-lmm-and-normal-vols">roadmap item A</a>.</p>
+<p>The plain lognormal model cannot be fitted when its lookback contains a zero or negative forward. A longer lookback can delay its return after rates rise. The 2014–21 label marks the negative-rate regime and the 2022+ group includes the transition out of it. The shifted-lognormal and normal risk simulations address this restriction for the backtest. The pricing and calibration side, a displaced-diffusion LMM, is in section 12.</p>
 <div class="cell">
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
@@ -3427,16 +3427,17 @@ vertical-align: -.125em;
 <section id="student-t-shocks" class="level3">
 <h3 class="anchored" data-anchor-id="student-t-shocks">Student-t shocks</h3>
 <p>Every Gaussian variant breaches its 99% VaR more often than 1%, and the ES test says realized tail losses were larger than forecast. The natural repair is fat-tailed shocks. Eight variants rerun the same dates, books and seeds with multivariate Student-t shocks scaled to unit variance: 250-day and EWMA volatility, shifted-lognormal and normal forwards, full correlation, and either 5 degrees of freedom or degrees of freedom fitted each day by maximum likelihood to the first principal component of the lookback window. One chi-square draw per path and day is shared by all forwards, so large moves arrive together along the curve. These are real-world forecasting dynamics, not a pricing model. With t shocks the shifted-lognormal forwards keep the Gaussian drift correction and are not exact martingales, because a Student-t variable has no moment-generating function. Over one to ten days that drift term is far smaller than the tail effects measured here.</p>
-<p>The comparison uses the FZ0 score of Patton, Ziegel and Chen (2019), the consistent joint score for (VaR, ES) at 97.5%. Lower is better. Diebold–Mariano tests with Newey–West errors compare the daily scores of each t variant with the Gaussian variant on the same day.</p>
+<p>The comparison uses the FZ0 score of Patton, Ziegel and Chen (2019), the consistent joint score for (VaR, ES) at 97.5%. Lower is better. Diebold–Mariano tests with Newey–West errors compare the daily scores of each t variant with the Gaussian variant on the same day. Each shock type is compared in 20 variant-book pairs, so the p-values are also reported after a Holm correction within each family of 20. The Holm counts are the ones to quote: the uncorrected 5% counts overstate how many pairs differ significantly.</p>
 <table class="caption-top table">
 <caption>One-day forecasts, 2007–2026, 4 variants x 5 books per row</caption>
 <colgroup>
+<col style="width: 17%">
 <col style="width: 21%">
-<col style="width: 25%">
-<col style="width: 14%">
-<col style="width: 15%">
-<col style="width: 13%">
-<col style="width: 9%">
+<col style="width: 11%">
+<col style="width: 12%">
+<col style="width: 18%">
+<col style="width: 10%">
+<col style="width: 7%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -3444,6 +3445,7 @@ vertical-align: -.125em;
 <th style="text-align: left;">99% VaR breach % (range)</th>
 <th style="text-align: left;">Mean breach %</th>
 <th style="text-align: left;">Kupiec rejects</th>
+<th style="text-align: left;">Kupiec rejects (Holm)</th>
 <th style="text-align: left;">Median ES Z2</th>
 <th style="text-align: left;">Mean FZ0</th>
 </tr>
@@ -3454,6 +3456,7 @@ vertical-align: -.125em;
 <td style="text-align: left;">1.32–2.34</td>
 <td style="text-align: left;">1.71</td>
 <td style="text-align: left;">20/20</td>
+<td style="text-align: left;">17/20</td>
 <td style="text-align: left;">-0.32</td>
 <td style="text-align: left;">3.617</td>
 </tr>
@@ -3462,6 +3465,7 @@ vertical-align: -.125em;
 <td style="text-align: left;">0.75–1.66</td>
 <td style="text-align: left;">1.15</td>
 <td style="text-align: left;">5/20</td>
+<td style="text-align: left;">2/20</td>
 <td style="text-align: left;">-0.08</td>
 <td style="text-align: left;">3.594</td>
 </tr>
@@ -3470,14 +3474,15 @@ vertical-align: -.125em;
 <td style="text-align: left;">0.87–2.03</td>
 <td style="text-align: left;">1.36</td>
 <td style="text-align: left;">11/20</td>
+<td style="text-align: left;">5/20</td>
 <td style="text-align: left;">-0.18</td>
 <td style="text-align: left;">3.605</td>
 </tr>
 </tbody>
 </table>
 <ul>
-<li><strong>t, 5 df vs Gaussian (1-day FZ0):</strong> lower score in 20 of 20 variant-book pairs; significantly lower (DM, 5%) in 13, significantly higher in 0.</li>
-<li><strong>t, fitted df vs Gaussian (1-day FZ0):</strong> lower score in 20 of 20 variant-book pairs; significantly lower (DM, 5%) in 8, significantly higher in 0.</li>
+<li><strong>t, 5 df vs Gaussian (1-day FZ0):</strong> lower score in 20 of 20 variant-book pairs; significantly lower in 6 after Holm correction (13 at an uncorrected 5%), significantly higher in 0 (0 uncorrected).</li>
+<li><strong>t, fitted df vs Gaussian (1-day FZ0):</strong> lower score in 20 of 20 variant-book pairs; significantly lower in 1 after Holm correction (8 at an uncorrected 5%), significantly higher in 0 (0 uncorrected).</li>
 <li><strong>Fitted degrees of freedom:</strong> median 7.0 (interquartile range 5.3–10.2) across dates and variants.</li>
 </ul>
 <div class="cell">

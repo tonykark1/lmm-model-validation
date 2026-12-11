@@ -87,7 +87,9 @@ if (!is.null(risk_t)) {
   d <- subset(risk_t$dm, horizon == 1L)
   sb <- rbind(sb, data.frame(Check = "R ECB curve, Student-t vs Gaussian shocks (1-day)",
     Result = sprintf("mean breach %s%% Gaussian, %s%% t(5), %s%% fitted t", fmt(100 * m[["gauss"]]), fmt(100 * m[["t5"]]), fmt(100 * m[["t_est"]])),
-    Status = sprintf("t better on FZ0 (DM 5%%) in %d of %d pairs (section 10)", sum(d$dm_mean < 0 & d$dm_p < 0.05), nrow(d))))
+    Status = sprintf("t(5) lower FZ0 in %d of %d pairs, significantly in %d after Holm correction (section 10)",
+                     sum(d$shock == "t5" & d$dm_mean < 0), sum(d$shock == "t5"),
+                     sum(d$shock == "t5" & d$dm_mean < 0 & ave(d$dm_p, d$shock, FUN = function(p) stats::p.adjust(p, "holm")) < 0.05))))
 }
 if (!is.null(rs)) {
   sb <- rbind(sb, data.frame(Check = c("C RFR caplets: MC vs decayed-variance Black", "C Real ESTR: decay of the unknown part of a compounded rate",
@@ -344,7 +346,7 @@ tab <- do.call(rbind, lapply(names(risk_periods), function(period) {
 knitr::kable(tab, row.names = FALSE)
 ```
 
-The plain lognormal model cannot be fitted when its lookback contains a zero or negative forward. A longer lookback can delay its return after rates rise. The 2014–21 label marks the negative-rate regime and the 2022+ group includes the transition out of it. The shifted-lognormal and normal risk simulations address this restriction for the backtest. The pricing and calibration extension is tracked in [roadmap item A](../docs/ROADMAP.md#a-displaced-diffusion-lmm-and-normal-vols).
+The plain lognormal model cannot be fitted when its lookback contains a zero or negative forward. A longer lookback can delay its return after rates rise. The 2014–21 label marks the negative-rate regime and the 2022+ group includes the transition out of it. The shifted-lognormal and normal risk simulations address this restriction for the backtest. The pricing and calibration side, a displaced-diffusion LMM, is in section 12.
 
 ```{r risk-availability, eval = !is.null(risk)}
 a <- risk$lognormal_availability
@@ -365,25 +367,28 @@ fig("08_risk_backtest.png")
 
 Every Gaussian variant breaches its 99% VaR more often than 1%, and the ES test says realized tail losses were larger than forecast. The natural repair is fat-tailed shocks. Eight variants rerun the same dates, books and seeds with multivariate Student-t shocks scaled to unit variance: 250-day and EWMA volatility, shifted-lognormal and normal forwards, full correlation, and either 5 degrees of freedom or degrees of freedom fitted each day by maximum likelihood to the first principal component of the lookback window. One chi-square draw per path and day is shared by all forwards, so large moves arrive together along the curve. These are real-world forecasting dynamics, not a pricing model. With t shocks the shifted-lognormal forwards keep the Gaussian drift correction and are not exact martingales, because a Student-t variable has no moment-generating function. Over one to ten days that drift term is far smaller than the tail effects measured here.
 
-The comparison uses the FZ0 score of Patton, Ziegel and Chen (2019), the consistent joint score for (VaR, ES) at 97.5%. Lower is better. Diebold–Mariano tests with Newey–West errors compare the daily scores of each t variant with the Gaussian variant on the same day.
+The comparison uses the FZ0 score of Patton, Ziegel and Chen (2019), the consistent joint score for (VaR, ES) at 97.5%. Lower is better. Diebold–Mariano tests with Newey–West errors compare the daily scores of each t variant with the Gaussian variant on the same day. Each shock type is compared in 20 variant-book pairs, so the p-values are also reported after a Holm correction within each family of 20. The Holm counts are the ones to quote: the uncorrected 5% counts overstate how many pairs differ significantly.
 
 ```{r risk-t, eval = !is.null(risk_t), results = "asis"}
 st <- subset(risk_t$summary$all, horizon == 1L)
+st$row <- seq_len(nrow(st)); holm_k <- stats::p.adjust(st$kupiec_p, "holm")   # one family: all 60 one-day forecasts
 tab <- do.call(rbind, lapply(split(st, st$shock), function(d) data.frame(
   Shocks = c(gauss = "Gaussian", t5 = "Student-t, 5 df", t_est = "Student-t, fitted df")[[d$shock[1]]],
   `99% VaR breach % (range)` = paste(fmt(100 * range(d$rate99)), collapse = "–"),
   `Mean breach %` = fmt(100 * mean(d$rate99)),
   `Kupiec rejects` = paste(sum(d$kupiec_p < 0.05), nrow(d), sep = "/"),
+  `Kupiec rejects (Holm)` = paste(sum(holm_k[d$row] < 0.05), nrow(d), sep = "/"),
   `Median ES Z2` = fmt(median(d$es_z2)), `Mean FZ0` = fmt(mean(d$fz0), 3), check.names = FALSE)))
 tab <- tab[match(c("Gaussian", "Student-t, 5 df", "Student-t, fitted df"), tab$Shocks), ]
 print(knitr::kable(tab, row.names = FALSE, caption = "One-day forecasts, 2007–2026, 4 variants x 5 books per row"))
 dm <- subset(risk_t$dm, horizon == 1L)
 for (sh in c("t5", "t_est")) {
-  d <- dm[dm$shock == sh, ]
+  d <- dm[dm$shock == sh, ]; ph <- stats::p.adjust(d$dm_p, "holm")
   cat(sprintf("
-- **%s vs Gaussian (1-day FZ0):** lower score in %d of %d variant-book pairs; significantly lower (DM, 5%%) in %d, significantly higher in %d.",
+- **%s vs Gaussian (1-day FZ0):** lower score in %d of %d variant-book pairs; significantly lower in %d after Holm correction (%d at an uncorrected 5%%), significantly higher in %d (%d uncorrected).",
               c(t5 = "t, 5 df", t_est = "t, fitted df")[[sh]], sum(d$dm_mean < 0), nrow(d),
-              sum(d$dm_mean < 0 & d$dm_p < 0.05), sum(d$dm_mean > 0 & d$dm_p < 0.05)))
+              sum(d$dm_mean < 0 & ph < 0.05), sum(d$dm_mean < 0 & d$dm_p < 0.05),
+              sum(d$dm_mean > 0 & ph < 0.05), sum(d$dm_mean > 0 & d$dm_p < 0.05)))
 }
 nu <- risk_t$nu
 cat(sprintf("
