@@ -13,6 +13,14 @@ Hull-White one-factor pricing, Bermudan swaptions by Longstaff-Schwartz with
 an Andersen-Broadie upper bound, and the validation studies behind the
 package's validation report.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/tonykark1/lmm-model-validation}
+  \item Report bugs at \url{https://github.com/tonykark1/lmm-model-validation/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Antonios Karkantzelis \email{tonykark2003@hotmail.com}
 

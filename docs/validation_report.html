@@ -2615,7 +2615,7 @@ vertical-align: -.125em;
 </section>
 <section id="rebonato-approximation-v6" class="level2">
 <h2 class="anchored" data-anchor-id="rebonato-approximation-v6">5. Rebonato approximation (V6)</h2>
-<p>The coursework formula returned a normal variance rather than a Black one, and its test was circular. The corrected formula (frozen weights, integrated abcd covariance) is checked against identities (one period = caplet vol; perfect correlation = flat vol) and against Monte Carlo.</p>
+<p>The coursework formula returned a normal variance rather than a Black one, and its test was circular. The corrected formula (frozen weights, integrated abcd covariance) is checked against identities (one period = caplet vol, perfect correlation = flat vol) and against Monte Carlo.</p>
 <div class="cell">
 <div class="cell-output-display">
 <div>
@@ -2664,7 +2664,7 @@ vertical-align: -.125em;
 </table>
 <p><strong>Conclusion.</strong> The gap comes from an assumption built into the approximation that doesn’t fit the product’s conventions. Rebonato’s frozen weights w_i = delta_i P_i / A are float-leg weights. The swaptions here pay an <strong>annual fixed leg against quarterly floats</strong>, so the annuity moves with the forwards differently from what the frozen weights assume.</p>
 <ul>
-<li>With the annual fixed leg, HW2000 is 12-28 vol bp above Rebonato in every setup tried (flat or humped vols; flat, realistic or steep curves), and agrees with Monte Carlo.</li>
+<li>With the annual fixed leg, HW2000 is 12-28 vol bp above Rebonato in every setup tried (flat or humped vols, flat, realistic or steep curves), and agrees with Monte Carlo.</li>
 <li>With a quarterly fixed leg matching the float schedule, the two formulas coincide exactly on a flat curve, and differ by about 6 vol bp on a realistic slope. Only on a steep 3% -&gt; 7% curve does the gap reach about 16 vol bp, where moving weights matter in their own right.</li>
 </ul>
 <p>This is not a bug. It is a documented limitation of the frozen-weight formula, and the practical guidance follows: use HW2000 (or Monte Carlo) to calibrate the LMM to swaptions with mismatched legs.</p>
@@ -3167,7 +3167,7 @@ vertical-align: -.125em;
 </tr>
 </tbody>
 </table>
-<p><strong>Findings</strong> (200k paths per setup, pooled from 10 independent runs; numbers from the full study, <code>validation/run_hedge.R</code>):</p>
+<p><strong>Findings</strong> (200k paths per setup, pooled from 10 independent runs, numbers from the full study, <code>validation/run_hedge.R</code>):</p>
 <ul>
 <li><strong>The hedge works, and its error falls like 1/sqrt(n).</strong> At the Hull-White 2000 vol the P&amp;L spread falls from about 52 bp at 2 rebalances to 3.6 bp at 512 under flat vols. Pure 1/sqrt(n) would give 3.2 bp. The log-log slope over 2-32 rebalances is -0.47. A one-forward case, where Black is exact, gives -0.5 in the tests.</li>
 <li><strong>The floor measures model mismatch.</strong> Under humped abcd vols the spread stops at about 5 bp, against 3.4 bp for 1/sqrt(n). A single constant hedge vol cannot follow a swap-rate vol that changes over time, so the residual is what a constant-vol Black hedge cannot remove. Under flat vols, where the swap rate is close to lognormal, the floor almost disappears.</li>
@@ -3273,7 +3273,7 @@ vertical-align: -.125em;
 <ul>
 <li><strong>Same Europeans, different Bermudan.</strong> The largest co-terminal European is about 112 bp in both models. The Bermudan is about 170 bp under HW1F and 150 bp under the base LMM (beta = 0.1). That is a 20 bp (14%) model-risk spread on one trade, and every European check would pass for both models.</li>
 <li><strong>The mechanism is intertemporal correlation.</strong> A Bermudan’s value over its best European comes from the option to wait and switch between co-terminal swaps, which depends on how the swap rate at one exercise date moves with the rate at the next. Europeans fix each swap rate’s variance to its own expiry, not those cross-date correlations. In the LMM, decorrelation (higher beta) raises the premium from 37 bp (one factor) to 52 bp or more (beta = 1). In HW1F, mean reversion does the same job: the premium rises from 28 bp at a = 0 to 58 bp at the fitted a = 0.51.</li>
-<li><strong>One factor is not enough to pin the Bermudan down.</strong> HW1F and the one-factor LMM both have perfectly correlated rates, yet their premiums differ (28-58 bp vs 37 bp). In HW1F the cross-date correlation is set by mean reversion; in the LMM, by the vol term structure. The one-factor LMM matches HW1F at a ≈ 0.15. The HW1F fit chose a = 0.51 only to bend its vol curve towards the targets, and that choice drives the Bermudan.</li>
+<li><strong>One factor is not enough to pin the Bermudan down.</strong> HW1F and the one-factor LMM both have perfectly correlated rates, yet their premiums differ (28-58 bp vs 37 bp). In HW1F the cross-date correlation is set by mean reversion. In the LMM, by the vol term structure. The one-factor LMM matches HW1F at a ≈ 0.15. The HW1F fit chose a = 0.51 only to bend its vol curve towards the targets, and that choice drives the Bermudan.</li>
 <li><strong>The LSM lower bound weakens as correlation falls.</strong> The duality gap is 0.06 bp for one factor, 1.6 bp at beta = 0.1 and about 10 bp at beta = 1. With decorrelated rates, the swap rate alone is no longer a sufficient regression state. For beta = 1 the true LMM price lies anywhere in [164, 174] bp, which contains the HW1F number. A validator would ask for a richer basis before relying on that price.</li>
 </ul>
 <p>For a validation team: a Bermudan book needs a control on the mean-reversion or correlation input. That input is not observable from the Europeans, so it needs a benchmark model, an independent calibration (for example to Bermudan or CMS-spread quotes), or a model reserve sized like the spread above.</p>
@@ -3426,8 +3426,8 @@ vertical-align: -.125em;
 </section>
 <section id="student-t-shocks" class="level3">
 <h3 class="anchored" data-anchor-id="student-t-shocks">Student-t shocks</h3>
-<p>Every Gaussian variant breaches its 99% VaR more often than 1%, and the ES test says realized tail losses were larger than forecast. The natural repair is fat-tailed shocks. Eight variants rerun the same dates, books and seeds with multivariate Student-t shocks scaled to unit variance: 250-day and EWMA volatility, shifted-lognormal and normal forwards, full correlation, and either 5 degrees of freedom or degrees of freedom fitted each day by maximum likelihood to the first principal component of the lookback window. One chi-square draw per path and day is shared by all forwards, so large moves arrive together along the curve.</p>
-<p>The comparison uses the FZ0 score of Patton, Ziegel and Chen (2019), the consistent joint score for (VaR, ES) at 97.5%; lower is better. Diebold–Mariano tests with Newey–West errors compare the daily scores of each t variant with the Gaussian variant on the same day.</p>
+<p>Every Gaussian variant breaches its 99% VaR more often than 1%, and the ES test says realized tail losses were larger than forecast. The natural repair is fat-tailed shocks. Eight variants rerun the same dates, books and seeds with multivariate Student-t shocks scaled to unit variance: 250-day and EWMA volatility, shifted-lognormal and normal forwards, full correlation, and either 5 degrees of freedom or degrees of freedom fitted each day by maximum likelihood to the first principal component of the lookback window. One chi-square draw per path and day is shared by all forwards, so large moves arrive together along the curve. These are real-world forecasting dynamics, not a pricing model. With t shocks the shifted-lognormal forwards keep the Gaussian drift correction and are not exact martingales, because a Student-t variable has no moment-generating function. Over one to ten days that drift term is far smaller than the tail effects measured here.</p>
+<p>The comparison uses the FZ0 score of Patton, Ziegel and Chen (2019), the consistent joint score for (VaR, ES) at 97.5%. Lower is better. Diebold–Mariano tests with Newey–West errors compare the daily scores of each t variant with the Gaussian variant on the same day.</p>
 <table class="caption-top table">
 <caption>One-day forecasts, 2007–2026, 4 variants x 5 books per row</caption>
 <colgroup>
@@ -3725,7 +3725,7 @@ vertical-align: -.125em;
 </table>
 </div>
 </div>
-<p>An ATM payer swaption that expires in 1.75 years on the swap to year 5 is worth, under the terminal and spot measures, 93.06 and 92.53 bp. With shift 0 the simulator reproduces the unshifted LMM path for path; this is tested. The shift is a model choice, not a nuisance parameter. With the ATM normal vol held fixed, a small shift gives a steep normal-vol skew, and a large shift flattens it towards the Bachelier model. To calibrate it you need market smiles, which are not available here.</p>
+<p>An ATM payer swaption that expires in 1.75 years on the swap to year 5 is worth, under the terminal and spot measures, 93.06 and 92.53 bp. With shift 0 the simulator reproduces the unshifted LMM path for path. This is tested. The shift is a model choice, not a nuisance parameter. With the ATM normal vol held fixed, a small shift gives a steep normal-vol skew, and a large shift flattens it towards the Bachelier model. To calibrate it you need market smiles, which are not available here.</p>
 <div class="cell">
 <div class="cell-output-display">
 <div>
@@ -3803,12 +3803,12 @@ vertical-align: -.125em;
 <section id="limitations" class="level2">
 <h2 class="anchored" data-anchor-id="limitations">14. Limitations</h2>
 <ul>
-<li><strong>Single-curve LMM.</strong> Bonds come from simulated forwards; the OIS-projection basis is not modelled.</li>
+<li><strong>Single-curve LMM.</strong> Bonds come from simulated forwards. The OIS-projection basis is not modelled.</li>
 <li><strong>Shift and RFR.</strong> The shift is set by hand, because without market smiles it cannot be calibrated. The RFR model is implemented under the terminal measure only, and the €STR study uses a flat-fixing forecast instead of a full €STR curve.</li>
 <li><strong>No smile.</strong> Cap stripping ignores the smile, and the Rebonato weights are frozen at time 0.</li>
 <li><strong>Data.</strong> Pricing and calibration use synthetic or illustrative inputs (see <code>inst/extdata/SOURCE.md</code>). The illustrative cap and swaption sets are not jointly consistent: the correlation calibration leaves 249 vol bp RMSE.</li>
 <li><strong>Risk backtest.</strong> The ECB AAA sovereign curve proxies for swaps. The forecasts use risk-neutral drift and omit swap basis, transaction costs and liquidity effects.</li>
-<li><strong>HW1F</strong> has a constant sigma, so it cannot fit all four co-terminal vols (RMSE about 49 vol bp); a piecewise sigma(t) would fit them exactly.</li>
+<li><strong>HW1F</strong> has a constant sigma, so it cannot fit all four co-terminal vols (RMSE about 49 vol bp). A piecewise sigma(t) would fit them exactly.</li>
 <li><strong>Schedules</strong> are unadjusted, and the curve is anchored at spot.</li>
 </ul>
 </section>

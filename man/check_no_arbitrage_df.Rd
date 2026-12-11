@@ -2,15 +2,20 @@
 % Please edit documentation in R/curves_constraints.R
 \name{check_no_arbitrage_df}
 \alias{check_no_arbitrage_df}
-\title{No-arbitrage checks for discount curves}
+\title{Sanity checks for discount curves}
 \usage{
-check_no_arbitrage_df(nodes, tol = 1e-10)
+check_no_arbitrage_df(nodes, tol = 1e-10, monotone = FALSE)
 }
 \arguments{
 \item{nodes}{data.frame with columns: date, df, tau}
 
 \item{tol}{numeric tolerance}
+
+\item{monotone}{also require non-increasing discount factors}
 }
 \description{
-No-arbitrage checks for discount curves
+Discount factors must be positive. With `monotone = TRUE` they must also be
+non-increasing in maturity, which holds only while forward rates are
+non-negative: under negative rates a rising discount factor is not an
+arbitrage, so the default does not require it.
 }

@@ -36,7 +36,12 @@ risk_lmm_simulate(
 
 \item{nu}{degrees of freedom of the shocks: Inf for Gaussian, otherwise
 multivariate Student-t scaled to unit variance (one chi-square draw per
-path and step, shared by all forwards, so the tails are joint)}
+path and step, shared by all forwards, so the tails are joint)
+The lognormal drift keeps the Gaussian -sigma^2/2 term. A Student-t
+variable has no moment-generating function, so with t shocks the
+lognormal forwards are not exact martingales. This simulator forecasts
+real-world VaR and ES over 1 to 10 days and prices nothing, and at daily
+vols near 1 percent the drift term is negligible next to the tails.}
 }
 \value{
 list of matrices (paths x N), named by step

@@ -2,15 +2,15 @@
 % Please edit documentation in R/risk_greeks.R
 \name{caplet_black_price_greeks}
 \alias{caplet_black_price_greeks}
-\title{Caplet (Black) price and Greeks
-Price = DF * delta * (F*N(d1) - K*N(d2))
-Delta_F = DF * delta * N(d1)
-Vega = DF * delta * F * phi(d1) * sqrt(tau)}
+\alias{swaption_black_price_greeks}
+\title{Black price and Greeks for caplets and payer swaptions}
 \usage{
 caplet_black_price_greeks(F, K, vol, tau, DF, delta)
+
+swaption_black_price_greeks(A, F, K, vol, tau)
 }
 \arguments{
-\item{F}{forward}
+\item{F}{forward (caplet) or forward swap rate (swaption)}
 
 \item{K}{strike}
 
@@ -21,10 +21,14 @@ caplet_black_price_greeks(F, K, vol, tau, DF, delta)
 \item{DF}{discount factor to payment}
 
 \item{delta}{accrual fraction}
+
+\item{A}{annuity}
+}
+\value{
+list(price, delta_F, vega, d1)
 }
 \description{
-Caplet (Black) price and Greeks
-Price = DF * delta * (F*N(d1) - K*N(d2))
-Delta_F = DF * delta * N(d1)
-Vega = DF * delta * F * phi(d1) * sqrt(tau)
+Both are a Black call on a forward times a scale: DF * delta for a caplet,
+the annuity A for a swaption. Price = scale * (F N(d1) - K N(d2)),
+Delta_F = scale * N(d1), Vega = scale * F phi(d1) sqrt(tau).
 }

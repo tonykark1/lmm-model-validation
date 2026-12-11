@@ -111,3 +111,11 @@ make_schedule <- function(start, end, freq) {
   out[[length(out) + 1L]] <- end
   do.call(c, out)
 }
+
+#' @param path CSV file with a `date` column (ISO dates)
+#' @rdname calendar
+#' @export
+load_holidays <- function(path) {
+  if (!file.exists(path)) stop(sprintf("Holiday file not found: %s", path))
+  as.Date(utils::read.csv(path, stringsAsFactors = FALSE)$date)
+}

@@ -1,9 +1,9 @@
-#' Curve and vol scenarios: parallel, twist, butterfly; bump-and-reprice helpers
+#' Bump the zero rates of an OIS curve: parallel, twist or butterfly
 #'
 #' @param curve object from ois_bootstrap()
 #' @param shape bump shape: parallel, twist or butterfly
 #' @param magnitude_bp bump size in bp
-#' @param pivot_years pivot maturities for twist / butterfly
+#' @param pivot_years pivot maturities; the butterfly hump is centred on the second
 #' @export
 bump_ois_curve_zeros <- function(curve, shape=c("parallel","twist","butterfly"), magnitude_bp=1.0, pivot_years=c(1,10)) {
   shape <- match.arg(shape)
@@ -14,13 +14,10 @@ bump_ois_curve_zeros <- function(curve, shape=c("parallel","twist","butterfly"),
   if (shape == "parallel") {
     bump <- mag
   } else if (shape == "twist") {
-    # linear: -mag at 0y, +mag at max
-    bump <- mag * (tau / max(tau))
-    # center at pivot_years[1] ~ near front; can refine if desired
+    bump <- mag * (tau / max(tau))          # 0 at the short end, +mag at the longest node
   } else if (shape == "butterfly") {
-    # hump around pivot_years[2]; zero at ends
-    c <- pivot_years[2]
-    bump <- mag * exp(-((tau - c)/c)^2) - mag * (tau / max(tau)) * 0.0
+    c <- pivot_years[2]                      # Gaussian hump centred on pivot_years[2]
+    bump <- mag * exp(-((tau - c) / c)^2)
   }
   bumped <- curve
   bumped$nodes$zero <- nodes$zero + bump
@@ -31,9 +28,3 @@ bump_ois_curve_zeros <- function(curve, shape=c("parallel","twist","butterfly"),
   })(bumped$nodes$date, bumped$nodes$df, curve$meta$dc_for_time)
   bumped
 }
-
-#' Bump SABR parameter (e.g., alpha/rho/nu) by percentage or absolute
-#' Placeholder for future extension: here we just return a numeric bumped value
-#' @keywords internal
-#' @noRd
-bump_param <- function(x, rel=0.0, abs=0.0) x * (1+rel) + abs

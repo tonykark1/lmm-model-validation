@@ -95,6 +95,11 @@ swap_values_from_forwards <- function(Fr, F1, Pst, nq, K, delta = 0.25) {
 #' @param nu degrees of freedom of the shocks: Inf for Gaussian, otherwise
 #'   multivariate Student-t scaled to unit variance (one chi-square draw per
 #'   path and step, shared by all forwards, so the tails are joint)
+#'   The lognormal drift keeps the Gaussian -sigma^2/2 term. A Student-t
+#'   variable has no moment-generating function, so with t shocks the
+#'   lognormal forwards are not exact martingales. This simulator forecasts
+#'   real-world VaR and ES over 1 to 10 days and prices nothing, and at daily
+#'   vols near 1 percent the drift term is negligible next to the tails.
 #' @return list of matrices (paths x N), named by step
 #' @export
 risk_lmm_simulate <- function(F0, sig, A, dist = c("ln", "sln", "n"), shift = 0.02, n_steps = 10L,

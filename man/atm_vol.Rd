@@ -14,5 +14,7 @@ atm_vol(surf, expiry_date, tenor_end_date)
 \item{tenor_end_date}{swap end Date}
 }
 \description{
-Bilinear interpolation of vol on (expiry_tau, tenor_tau)
+Interpolates linearly in expiry and in tenor between the surrounding grid
+points, and holds the vol flat outside the quoted range. Needs a full
+rectangular grid of quotes; otherwise it stops.
 }
