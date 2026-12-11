@@ -10,10 +10,10 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 
 | Area | Implementation |
 |---|---|
-| Curves | OIS bootstrap (exact repricing, log-linear DF); 3M/6M projection curves with OIS discounting |
-| LMM | Term rates (LIBOR-style) or compounded overnight rates (€STR/SOFR forward market model); displaced diffusion for negative rates; terminal and spot measures; Euler, predictor-corrector or Glasserman-Zhao (arbitrage-free) stepping; PCA factor reduction; antithetic variates; numeraire-deflated pricing |
-| Volatility | Rebonato abcd instantaneous vol with per-forward k_i; cap-to-caplet stripping |
-| Calibration | Caplets fix the vols; swaptions fix the correlation decay through the Hull-White (2000) formula (Rebonato optional) |
+| Curves | OIS bootstrap (exact repricing, log-linear DF) and 3M/6M projection curves with OIS discounting |
+| LMM | Term rates (LIBOR-style) or compounded overnight rates (€STR/SOFR forward market model), displaced diffusion for negative rates, terminal and spot measures, Euler, predictor-corrector or Glasserman-Zhao (arbitrage-free) stepping, PCA factor reduction, antithetic variates and numeraire-deflated pricing |
+| Volatility | Rebonato abcd instantaneous vol with per-forward k_i and cap-to-caplet stripping |
+| Calibration | Caplets fix the vols, while swaptions fix the correlation decay through the Hull-White (2000) formula (Rebonato optional) |
 | Hedging | Delta-hedge backtest of a swaption with the forward swap along LMM paths, at any rebalancing frequency and hedge vol |
 | Real-data risk | One-day and ten-day VaR and expected shortfall for five swap books using the ECB AAA euro-area curve |
 | Products | Caplets, European payer swaptions (any fixed-leg frequency), Bermudan swaptions |
@@ -31,17 +31,17 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | OIS / projection quotes reprice on the final curve | 1.8e-12 bp / exact |
 | Deflated bonds are martingales (2 measures x 2 schemes, time-dependent vol) | all z-scores within 3.5 SE |
 | Terminal vs spot measure prices agree | within 3 SE |
-| Caplets: Monte Carlo vs Black | within 3 SE; 95% intervals cover 93-94% over 500 seeds (within noise; a fresh-seed probe found no bias) |
-| Monte Carlo error vs paths, 1k to 1M paths | slope -0.496 (theory -0.5); antithetics cut variance 1.36-1.47x |
-| Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean; the gap is explained by frozen weights against an annual fixed leg |
+| Caplets: Monte Carlo vs Black | within 3 SE. 95% intervals cover 93-94% over 500 seeds (within noise, and a fresh-seed probe found no bias) |
+| Monte Carlo error vs paths, 1k to 1M paths | slope -0.496 (theory -0.5). Antithetics cut variance 1.36-1.47x |
+| Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean. The gap is explained by frozen weights against an annual fixed leg |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
-| Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols); with a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
+| Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols). With a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
 | Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a 20 bp model-risk spread from mean reversion vs correlation, which the Europeans do not pin down |
-| Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp; duality gap 1.47 +/- 0.04 bp (20k x 2k nested paths) |
+| Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp, with a duality gap of 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 | ECB euro curve risk, 27 Gaussian variants | See the period breakdown and lognormal availability in section 10 of the [validation report](docs/validation_report.html) |
-| €STR forward market model: RFR caplets vs Black with decayed variance; real €STR fixings 2019-2026 | MC within 1 SE; the unknown part of a compounded rate decays like (1-f)^1.86 (model 1.5, no-decay 0.5) |
-| Shifted LMM on the ECB curve of 9 Mar 2020 (all forwards -79 to -108 bp) | caplets match shifted Black (max z 1.5); terminal and spot agree; normal-vol round trip 1e-10 |
-| ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t; t(5) has a lower FZ0 score in all 20 pairs, significantly lower in 13 |
+| €STR forward market model: RFR caplets vs Black with decayed variance and real €STR fixings 2019-2026 | MC within 1 SE. The unknown part of a compounded rate decays like (1-f)^1.86 (model 1.5, no-decay 0.5) |
+| Shifted LMM on the ECB curve of 9 Mar 2020 (all forwards -79 to -108 bp) | caplets match shifted Black (max z 1.5). Terminal and spot agree. Normal-vol round trip 1e-10 |
+| ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t. The t(5) model has a lower FZ0 score in all 20 pairs, significantly lower in 13 |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
@@ -53,12 +53,12 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 
 | Area | Original behaviour | Fix |
 |---|---|---|
-| OIS bootstrap | Coupons between pillars priced on a half-built curve; quotes off by up to 2e-5 | Root-solve each pillar on the final interpolated curve |
-| Projection bootstrap | Could not run (Date class lost in a loop); sawtooth forwards | One flat forward per pillar segment, solved exactly |
+| OIS bootstrap | Coupons between pillars priced on a half-built curve, with quotes off by up to 2e-5 | Root-solve each pillar on the final interpolated curve |
+| Projection bootstrap | Could not run (Date class lost in a loop), with sawtooth forwards | One flat forward per pillar segment, solved exactly |
 | LMM drift | Sum over j >= i with a + sign: no valid measure | Correct terminal and spot drifts |
 | LMM correlation | Transposed Cholesky sub-block gave the wrong covariance | Eigen factor loadings with unit diagonal |
 | LMM fixings | Recorded only if the time grid hit the date, so most were empty | Every fixing date is a grid point |
-| Swaptions | Each forward taken at its own fixing; deterministic discounting under a stochastic measure | Forwards at expiry; numeraire deflation |
+| Swaptions | Each forward taken at its own fixing, with deterministic discounting under a stochastic measure | Forwards at expiry and numeraire deflation |
 | Rebonato | Normal instead of Black variance, wrong weights, and a circular test | Corrected formula, tested against identities and Monte Carlo |
 | Bermudan | One snapshot returned the European price to make a failing test pass | LSM policy, out-of-sample lower bound, dual upper bound |
 
