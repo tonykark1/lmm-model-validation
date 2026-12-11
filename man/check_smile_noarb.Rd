@@ -3,7 +3,8 @@
 \name{check_smile_noarb}
 \alias{check_smile_noarb}
 \title{No-arbitrage checks for Black smile surfaces
-Ensures: (i) call price decreasing and convex in K; (ii) total variance non-decreasing in T}
+Checks that Black call prices are decreasing and convex in strike, using
+slopes between neighbouring strikes so unequal spacing is handled.}
 \usage{
 check_smile_noarb(strikes, vols, F, tau, tol = 1e-08)
 }
@@ -20,5 +21,6 @@ check_smile_noarb(strikes, vols, F, tau, tol = 1e-08)
 }
 \description{
 No-arbitrage checks for Black smile surfaces
-Ensures: (i) call price decreasing and convex in K; (ii) total variance non-decreasing in T
+Checks that Black call prices are decreasing and convex in strike, using
+slopes between neighbouring strikes so unequal spacing is handled.
 }

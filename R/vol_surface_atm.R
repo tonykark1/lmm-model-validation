@@ -28,6 +28,10 @@ build_atm_surface <- function(quotes, valuation_date) {
 }
 
 #' Bilinear interpolation of vol on (expiry_tau, tenor_tau)
+#'
+#' Interpolates linearly in expiry and in tenor between the surrounding grid
+#' points, and holds the vol flat outside the quoted range. Needs a full
+#' rectangular grid of quotes; otherwise it stops.
 #' @param surf object from build_atm_surface()
 #' @param expiry_date option expiry Date
 #' @param tenor_end_date swap end Date
@@ -35,14 +39,22 @@ build_atm_surface <- function(quotes, valuation_date) {
 atm_vol <- function(surf, expiry_date, tenor_end_date) {
   stopifnot(inherits(surf, "atm_surface"))
   q <- surf$data
-  # compute coords
-  e_tau <- day_count_fraction(surf$valuation_date, expiry_date, "ACT/365F")
-  t_tau <- day_count_fraction(expiry_date, tenor_end_date, "ACT/365F")
-  # find nearest in each axis
-  # exact match
-  idx <- which(abs(q$expiry_tau - e_tau) < 1e-10 & abs(q$tenor_tau - t_tau) < 1e-10)
-  if (length(idx) == 1) return(q$vol[idx])
-  # otherwise simple nearest neighbor (for milestone); later can add true bilinear grid
-  d <- (q$expiry_tau - e_tau)^2 + (q$tenor_tau - t_tau)^2
-  return(q$vol[which.min(d)])
+  e <- day_count_fraction(surf$valuation_date, expiry_date, "ACT/365F")
+  t <- day_count_fraction(expiry_date, tenor_end_date, "ACT/365F")
+  hit <- which(abs(q$expiry_tau - e) < 1e-10 & abs(q$tenor_tau - t) < 1e-10)
+  if (length(hit) == 1L) return(q$vol[hit])        # a quoted point is returned as quoted
+  # grid by quote labels: year fractions of the same label differ slightly across dates
+  ex <- tapply(q$expiry_tau, q$expiry, mean); tn <- tapply(q$tenor_tau, q$tenor, mean)
+  ex <- sort(ex); tn <- sort(tn)
+  V <- matrix(NA_real_, length(ex), length(tn), dimnames = list(names(ex), names(tn)))
+  V[cbind(match(q$expiry, names(ex)), match(q$tenor, names(tn)))] <- q$vol
+  if (anyNA(V)) stop("atm_vol needs a full expiry x tenor grid of quotes")
+  w <- function(g, x) {                     # bracketing indices and weight, flat outside
+    x <- min(max(x, g[1]), g[length(g)]); i <- max(1L, min(findInterval(x, g), length(g) - 1L))
+    if (length(g) == 1L) return(c(1, 1, 0))
+    c(i, i + 1L, (x - g[i]) / (g[i + 1L] - g[i]))
+  }
+  a <- w(unname(ex), e); b <- w(unname(tn), t)
+  (1 - a[3]) * ((1 - b[3]) * V[a[1], b[1]] + b[3] * V[a[1], b[2]]) +
+    a[3] * ((1 - b[3]) * V[a[2], b[1]] + b[3] * V[a[2], b[2]])
 }

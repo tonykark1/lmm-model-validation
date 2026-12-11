@@ -1,5 +1,6 @@
 #' No-arbitrage checks for Black smile surfaces
-#' Ensures: (i) call price decreasing and convex in K; (ii) total variance non-decreasing in T
+#' Checks that Black call prices are decreasing and convex in strike, using
+#' slopes between neighbouring strikes so unequal spacing is handled.
 #' @param strikes strikes
 #' @param vols Black vols at the strikes
 #' @param F forward
@@ -14,13 +15,9 @@ check_smile_noarb <- function(strikes, vols, F, tau, tol=1e-8) {
     d1 <- (log(F/strikes[i]) + 0.5*s[i]^2)/s[i]; d2 <- d1 - s[i]
     F*pnorm(d1) - strikes[i]*pnorm(d2)
   })
-  # Decreasing in K (finite diff)
-  dec <- all(diff(price) <= tol)
-  # Convex: second finite diff >= 0
-  if (length(price) >= 3) {
-    sec <- diff(price, differences=2)
-    conv <- all(sec >= -1e-6)
-  } else conv <- TRUE
+  o <- order(strikes); price <- price[o]; slope <- diff(price) / diff(strikes[o])
+  dec <- all(slope <= tol)                        # decreasing in K
+  conv <- all(diff(slope) >= -tol)                # convex: slopes non-decreasing (any strike spacing)
   list(monotone=dec, convex=conv)
 }
 

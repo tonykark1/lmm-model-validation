@@ -2,7 +2,7 @@
 % Please edit documentation in R/risk_scenarios.R
 \name{bump_ois_curve_zeros}
 \alias{bump_ois_curve_zeros}
-\title{Curve and vol scenarios: parallel, twist, butterfly; bump-and-reprice helpers}
+\title{Bump the zero rates of an OIS curve: parallel, twist or butterfly}
 \usage{
 bump_ois_curve_zeros(
   curve,
@@ -18,8 +18,8 @@ bump_ois_curve_zeros(
 
 \item{magnitude_bp}{bump size in bp}
 
-\item{pivot_years}{pivot maturities for twist / butterfly}
+\item{pivot_years}{pivot maturities; the butterfly hump is centred on the second}
 }
 \description{
-Curve and vol scenarios: parallel, twist, butterfly; bump-and-reprice helpers
+Bump the zero rates of an OIS curve: parallel, twist or butterfly
 }

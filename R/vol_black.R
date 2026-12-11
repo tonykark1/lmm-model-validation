@@ -1,12 +1,3 @@
-#' Standard normal CDF / PDF
-#' @keywords internal
-#' @noRd
-norm_cdf <- function(x) stats::pnorm(x)
-#' norm_pdf (internal helper)
-#' @keywords internal
-#' @noRd
-norm_pdf <- function(x) stats::dnorm(x)
-
 #' Black (lognormal) option price on a forward, undiscounted
 #'
 #' @param call TRUE for call (caplet / payer), FALSE for put
@@ -22,7 +13,7 @@ black_price <- function(F, K, vol, T, call = TRUE) {
   s <- vol * sqrt(T)
   d1 <- (log(F / K) + 0.5 * s * s) / s
   d2 <- d1 - s
-  if (call) F * norm_cdf(d1) - K * norm_cdf(d2) else K * norm_cdf(-d2) - F * norm_cdf(-d1)
+  if (call) F * stats::pnorm(d1) - K * stats::pnorm(d2) else K * stats::pnorm(-d2) - F * stats::pnorm(-d1)
 }
 
 #' Bachelier (normal) option price on a forward, undiscounted
@@ -39,7 +30,7 @@ bachelier_price <- function(F, K, vol_n, T, call = TRUE) {
   }
   s <- vol_n * sqrt(T)
   d <- (F - K) / s
-  if (call) (F - K) * norm_cdf(d) + s * norm_pdf(d) else (K - F) * norm_cdf(-d) + s * norm_pdf(d)
+  if (call) (F - K) * stats::pnorm(d) + s * stats::dnorm(d) else (K - F) * stats::pnorm(-d) + s * stats::dnorm(d)
 }
 
 #' Black payer swaption price with annuity A
