@@ -40,6 +40,7 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
 | Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols). With a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
 | Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a 20 bp model-risk spread from mean reversion vs correlation, which the Europeans do not pin down |
+| Same Bermudan, LMM with forward correlation estimated from ECB data (5 structures x 4 dates x 2 windows, all fitted to the same Europeans) | Prices span 147.9-151.6 bp, about 10% of the premium and far below the 20 bp HW1F-vs-LMM spread. One factor is 1.6 bp low against the full matrix, three components match it, and a fitted exponential is 0.9 bp high |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp, with a duality gap of 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 | ECB euro curve risk, 27 Gaussian variants, Aug 2007 to Nov 2026 (4,925 days) | All 27 breach their 99% VaR on more than 1% of days, and the plain lognormal model cannot run in the 2014-2021 negative-rate years. Period breakdown in section 10 of the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) |
 | €STR forward market model: RFR caplets vs Black with decayed variance and real €STR fixings 2019-2026 | MC within 1 SE. The unknown part of a compounded rate decays like (1-f)^1.86 (model 1.5, no-decay 0.5) |
@@ -52,7 +53,7 @@ The tests check the checks. With the LMM drift sign flipped, as in the original 
 
 ![drift check](docs/figures/04_drift_check.png)
 
-More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png), [scenario P&L](docs/figures/12_scenario_pnl.png), [recalibrated risk forecasts](docs/figures/13_risk_recalibration.png).
+More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png), [scenario P&L](docs/figures/12_scenario_pnl.png), [recalibrated risk forecasts](docs/figures/13_risk_recalibration.png), [correlation model risk](docs/figures/14_corr_model_risk.png).
 
 ## Issues found and fixed
 
@@ -86,14 +87,14 @@ R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz
 R CMD check --as-cran rateslmm_0.1.0.tar.gz
 Rscript scripts/run_all.R                                 # curves -> HW1F -> caps -> abcd -> correlation
 Rscript validation/run_studies.R report 8                 # MC convergence, coverage, time step, Bermudan bounds (~2 min)
-Rscript validation/run_studies.R hedge 10                 # also: cross_model, approximations, caplet_probe
+Rscript validation/run_studies.R hedge 10                 # also: cross_model, corr_risk, approximations, caplet_probe
 Rscript validation/run_studies.R rfr_shift 200000         # ESTR forward market model + negative rates (~2 min)
 Rscript validation/run_risk_backtest.R gauss 20 20000 10  # ECB risk, 27 Gaussian variants, checkpointed
 Rscript validation/score_risk_backtest.R gauss 1370
 Rscript validation/run_risk_backtest.R t 20 20000         # Student-t shocks (~1 h on 20 cores)
 Rscript validation/score_risk_backtest.R t                # t vs Gaussian, FZ0 Diebold-Mariano
 Rscript validation/score_risk_backtest.R recal            # recalibrate from past errors (~1.5 min)
-Rscript validation/make_figures.R                         # all 13 figures (~4 min)
+Rscript validation/make_figures.R                         # all 14 figures (~4 min)
 cd validation && quarto render validation_report.qmd      # then move the HTML to docs/
 ```
 

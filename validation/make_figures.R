@@ -164,7 +164,7 @@ mtext("abcd vols calibrated to the illustrative caps, beta = 0.1, 4 x 40k antith
       cex = 0.75, col = col["ink2"])
 dev.off()
 
-# Figures 6-13 read saved study results (validation/run_studies.R, run/score_risk_backtest.R);
+# Figures 6-14 read saved study results (validation/run_studies.R, run/score_risk_backtest.R);
 # each is skipped if its results file is missing.
 result <- function(f) { p <- file.path("validation/results", f); if (file.exists(p)) readRDS(p) }
 panels <- function(file, n = 2L, w = 2000, h = 900) {
@@ -369,6 +369,36 @@ if (!is.null(rc <- result("risk_recalibration.rds"))) {
   abline(h = 1, col = col["ink2"], lty = 3)
   lines(f$date, f$scale, col = col["blue"], lwd = 1.6); lines(f$date, f$conformal, col = col["orange"], lwd = 1.6)
   key("topleft", c("Width rescaled (RMS of P&L / model sd)", "Conformal 99% (past loss / VaR)"), col[c("blue", "orange")], lwd = 2)
+  invisible(dev.off())
+}
+# 14. Bermudan price under ECB-estimated correlation structures (run_studies.R corr_risk)
+if (!is.null(cr <- result("corr_model_risk.rds")) && !is.null(cm <- result("cross_model.rds"))) {
+  panels("14_corr_model_risk.png")
+  r <- cr$rows; st <- c(one = "1 factor", pca2 = "PCA 2", pca3 = "PCA 3", exp = "Exponential", full = "Full")
+  gr <- unique(r[c("date", "window")]); cs <- col[c("orange", "blue", "aqua", "ink2")]; dts <- sort(unique(r$date))
+  yl <- range(r$berm_bp) + c(-0.6, 0.6)
+  plot(NA, xlim = c(0.6, 5.4), ylim = yl, xaxt = "n", xlab = "", ylab = "Bermudan price (bp)",
+       main = "Same Europeans, correlation estimated from ECB data")
+  axis(1, 1:5, unname(st), cex.axis = 0.8); abline(h = pretty(yl), col = col["grid"])
+  for (g in seq_len(nrow(gr))) {
+    d <- r[r$date == gr$date[g] & r$window == gr$window[g], ]; d <- d[match(names(st), d$structure), ]
+    k <- match(gr$date[g], dts); lt <- if (gr$window[g] == 250L) 1 else 2
+    lines(1:5, d$berm_bp, col = adjustcolor(cs[k], 0.6), lty = lt); points(1:5, d$berm_bp, pch = 19, cex = 0.7, col = cs[k])
+  }
+  key("bottomright", c(format(dts, "%Y"), "250-day window", "750-day window"), c(cs, col["ink2"], col["ink2"]),
+      lwd = c(rep(NA, 4), 1, 1), lty = c(rep(NA, 4), 1, 2), pch = c(rep(19, 4), NA, NA), cex = 0.66)
+  lm_ <- cm$lmm; ex <- r[r$structure == "exp", ]
+  plot(lm_$beta, lm_$berm_bp, log = "x", type = "n", xlim = c(0.015, 1), ylim = range(c(lm_$berm_bp, r$berm_bp)),
+       xlab = "Exponential correlation decay beta (log)", ylab = "Bermudan price (bp)", main = "Where the data sit on the synthetic sweep")
+  abline(h = pretty(range(lm_$berm_bp)), col = col["grid"])
+  rect(min(ex$beta), -1e3, max(ex$beta), 1e3, col = "#efeeea", border = NA)
+  ok <- lm_$beta > 0
+  lines(lm_$beta[ok], lm_$berm_bp[ok], col = col["blue"], lwd = 2); points(lm_$beta[ok], lm_$berm_bp[ok], pch = 19, col = col["blue"], cex = 0.8)
+  abline(h = lm_$berm_bp[lm_$beta == 0], col = col["ink2"], lty = 3)
+  points(ex$beta, ex$berm_bp, pch = 21, bg = "#fcfcfb", col = col["orange"], lwd = 1.6)
+  key("topleft", c("Synthetic sweep (section 9)", "Fitted to ECB data", "One factor", "Range of fitted beta"),
+      c(col[c("blue", "orange", "ink2")], "#efeeea"), lwd = c(2, NA, 1, NA), lty = c(1, NA, 3, NA), pch = c(19, 21, NA, 15),
+      pt.cex = c(0.8, 1, NA, 2), cex = 0.7)
   invisible(dev.off())
 }
 cat("written:", list.files(out), "\n")

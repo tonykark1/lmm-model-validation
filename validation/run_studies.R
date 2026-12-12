@@ -5,6 +5,7 @@
 #   Rscript validation/run_studies.R approximations [cores]  # Rebonato / HW2000 vs pooled MC, 4M paths per cell
 #   Rscript validation/run_studies.R hedge          [cores]  # swaption delta-hedge backtest, ~2 min
 #   Rscript validation/run_studies.R cross_model    [cores]  # HW1F tree vs LMM Bermudan, ~2 min
+#   Rscript validation/run_studies.R corr_risk      [cores]  # Bermudan vs ECB-estimated correlation structures
 #   Rscript validation/run_studies.R caplet_probe   [cores]  # fresh-seed check of the 3y caplet residual bias
 #   Rscript validation/run_studies.R rfr_shift      [n_paths] # ESTR forward market model + negative rates, ~2 min
 #
@@ -130,6 +131,7 @@ switch(what,
       print(res[[v]]$table, digits = 3); print(res[[v]]$slope)
     }
   },
+  corr_risk = print(save(study_corr_model_risk(n_paths = 200000L, cores = cores), "corr_model_risk")$rows, digits = 4),
   cross_model = {   # HW1F tree vs LMM (1 factor .. strongly decorrelated), fitted to the same co-terminal Europeans
     res <- save(study_cross_model(n_paths = 50000L, a_grid = c(0.001, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5),
                                   ab_betas = c(0, 0.1, 1), n_outer = 1000L, n_inner = 1000L, tree_spq = 32L, cores = cores), "cross_model")

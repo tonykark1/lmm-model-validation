@@ -303,6 +303,40 @@ fig("07_cross_model_bermudan.png")
 
 For a validation team: a Bermudan book needs a control on the mean-reversion or correlation input. That input is not observable from the Europeans, so it needs a benchmark model, an independent calibration (for example to Bermudan or CMS-spread quotes), or a model reserve sized like the spread above.
 
+### Correlation estimated from data
+
+The synthetic sweep above shows that the premium grows with decorrelation, but not how much decorrelation real rates have. Here the same Bermudan is priced with forward correlations estimated from daily changes of the ECB quarterly forwards (section 10's data), using five structures: one factor, two and three principal components, a fitted exponential exp(-beta |T_i - T_j|), and the full empirical matrix. Each is estimated at four year-ends (2007, 2012, 2019, 2024) on 250-day and 750-day windows. Every set-up is rescaled to the same four co-terminal vols, so the Europeans match and the Bermudan spread comes from correlation alone. Curve and vols stay those of the fixture. Structures within a date and window share random numbers, so their differences carry less noise than the per-price standard error.
+
+```{r xm-corr, eval = !is.null(cr <- opt("corr_model_risk.rds")), results = "asis"}
+r <- cr$rows
+w <- reshape(r[, c("group", "structure", "berm_bp")], idvar = "group", timevar = "structure", direction = "wide")
+dif <- function(a, b) w[[paste0("berm_bp.", a)]] - w[[paste0("berm_bp.", b)]]
+st <- c(one = "1 factor", pca2 = "PCA 2", pca3 = "PCA 3", exp = "Exponential", full = "Full")
+tab <- do.call(rbind, lapply(names(st), function(s) { d <- r[r$structure == s, ]
+  data.frame(Structure = st[[s]], `Bermudan, bp (range over 8 estimates)` = sprintf("%s (%s)", fmt(mean(d$berm_bp), 1), paste(fmt(range(d$berm_bp), 1), collapse = "–")),
+             `Premium over max European, bp` = fmt(mean(d$premium_bp), 1),
+             `Corr. of 1.25y and 5y forwards` = paste(fmt(range(d$rho_first_last)), collapse = "–"), check.names = FALSE) }))
+print(knitr::kable(tab, row.names = FALSE, caption = sprintf("%s paths per price; standard error about %s bp", format(cr$n_paths, big.mark = ","), fmt(mean(r$berm_se_bp), 1))))
+ex <- r[r$structure == "exp", ]; fu <- r[r$structure == "full", ]
+cat(sprintf("
+- **Correlation is a second-order input for this Bermudan.** Across all 40 set-ups the price spans %s–%s bp, a spread of %s bp, or %s%% of the premium. The HW1F-vs-LMM spread above is about 20 bp.
+- **One factor underprices.** The full empirical matrix adds %s bp on average over one factor (paired, same random numbers). Two components recover %s bp of it; three are within %s bp of the full matrix.
+- **The exponential form overprices.** Fitted to the data, it adds %s bp over the full matrix on average: one decay parameter cannot reproduce the high short-range correlation and the lower long-range correlation at the same time.
+- **Estimation risk is of the same size.** With the structure fixed to the full matrix, the date and window move the price by %s bp. The fitted beta stays between %s and %s, at the low end of the synthetic sweep, well below the beta = 0.5–1 region where the premium takes off.
+- **Caveat.** ECB forwards come from a six-parameter Svensson fit, so their changes have rank at most six and are smoother than swap-curve quotes. Real swap data would probably show more decorrelation, and so a somewhat higher premium.
+
+",
+  fmt(min(r$berm_bp), 1), fmt(max(r$berm_bp), 1), fmt(diff(range(r$berm_bp)), 1), fmt(100 * diff(range(r$berm_bp)) / mean(r$premium_bp), 0),
+  fmt(mean(dif("full", "one")), 1), fmt(mean(dif("pca2", "one")), 1), fmt(max(abs(dif("pca3", "full"))), 1),
+  fmt(mean(dif("exp", "full")), 1), fmt(diff(range(fu$berm_bp)), 1), fmt(min(ex$beta), 2), fmt(max(ex$beta), 2)))
+```
+
+For a validation team: for a short co-terminal Bermudan, the choice between full, PCA-3 and one-factor correlation moves the price by 1–2 bp, a few percent of the premium. A parametric exponential fit should be checked against the empirical matrix before use, because it biases the price upward here.
+
+```{r xm-corr-figure, eval = !is.null(opt("corr_model_risk.rds"))}
+fig("14_corr_model_risk.png")
+```
+
 ## 10. Real-data risk backtest (ECB euro curve)
 
 The ECB publishes daily Svensson parameters fitted to euro-area AAA-rated central-government bonds. The packaged data span 6 September 2004 through 30 November 2026. A single AAA government curve supplies both discount factors and quarterly forwards as a proxy for euro swap curves. The study therefore omits the government–swap spread and the EURIBOR–€STR basis. [ECB data provenance](../inst/extdata/ecb/SOURCE.md)
@@ -521,13 +555,13 @@ R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz
 R CMD check --as-cran rateslmm_0.1.0.tar.gz
 Rscript scripts/run_all.R                                 # curves -> HW1F -> caps -> abcd -> correlation
 Rscript validation/run_studies.R report 8                 # MC convergence, coverage, time step, Bermudan bounds (~2 min)
-Rscript validation/run_studies.R hedge 10                 # also: cross_model, approximations, caplet_probe
+Rscript validation/run_studies.R hedge 10                 # also: cross_model, corr_risk, approximations, caplet_probe
 Rscript validation/run_studies.R rfr_shift 200000         # ESTR forward market model + negative rates (~2 min)
 Rscript validation/run_risk_backtest.R gauss 20 20000 10  # ECB risk, 27 Gaussian variants, checkpointed
 Rscript validation/score_risk_backtest.R gauss 1370
 Rscript validation/run_risk_backtest.R t 20 20000         # Student-t shocks (~1 h on 20 cores)
 Rscript validation/score_risk_backtest.R t                # t vs Gaussian, FZ0 Diebold-Mariano
 Rscript validation/score_risk_backtest.R recal            # recalibrate from past errors (~1.5 min)
-Rscript validation/make_figures.R                         # all 13 figures (~4 min)
+Rscript validation/make_figures.R                         # all 14 figures (~4 min)
 cd validation && quarto render validation_report.qmd      # then move the HTML to docs/
 ```

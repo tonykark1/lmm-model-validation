@@ -374,3 +374,59 @@ study_cross_model <- function(n_paths = 20000L, betas = c(0, 0.02, 0.05, 0.1, 0.
                  euro_jam_bp = 1e4 * hw$euro_jam, berm_bp = 1e4 * hw$berm, premium_bp = 1e4 * (hw$berm - max(hw$euro))),
        hw_sweep = hw_sweep, lmm = do.call(rbind, lapply(lmm, `[[`, "row")), bounds = bounds, n_paths = n_paths)
 }
+
+#' Bermudan model risk from the correlation estimate (ECB data)
+#'
+#' The study fixture's Bermudan (exercise at 1.25y, 2.25y, 3.25y, 4.25y into
+#' a swap ending at 5.25y) is priced with forward correlations estimated
+#' from daily changes of ECB quarterly forwards. Every structure (one factor,
+#' two or three principal components, fitted exponential, full empirical
+#' matrix) is rescaled to the same co-terminal European vols, so the
+#' Europeans agree and any spread in the Bermudan comes from correlation
+#' alone. The curve and vols stay those of the fixture. Structures share random
+#' numbers within each date x window, so their differences carry less noise.
+#' @param dates estimation end dates
+#' @param windows lookback lengths in observation days
+#' @param structures any of "one", "pca2", "pca3", "exp", "full"
+#' @param n_paths paths per LSM fit and per out-of-sample pricing run
+#' @param cores parallel workers
+#' @param fx study fixture
+#' @return list(rows = data.frame per date x window x structure, targets, strike, n_paths)
+#' @export
+study_corr_model_risk <- function(dates = as.Date(c("2007-12-31", "2012-06-29", "2019-12-31", "2024-12-31")),
+                                  windows = c(250L, 750L), structures = c("one", "pca2", "pca3", "exp", "full"),
+                                  n_paths = 50000L, cores = 1L, fx = study_fixture()) {
+  ex <- c(5L, 9L, 13L, 17L); b <- 20L; m <- 4L; N <- length(fx$T_fix)
+  legs <- lapply(ex, function(e) lmm_fixed_leg(e, b, fx$deltas, m))
+  rho0 <- build_correlation(fx$T_fix, fx$beta)
+  tv <- vapply(seq_along(ex), function(g) swaption_vol_hw2000(fx, ex[g], b, fx$vol, rho0, legs[[g]]$idx, legs[[g]]$tau, fx$P0_fix1)$vol, 1)
+  P0 <- lmm_discount_function(fx, fx$P0_fix1)
+  K <- (P0(fx$T_fix[ex[1]]) - P0(fx$T_pay[b])) / sum(legs[[1]]$tau * P0(fx$T_pay[legs[[1]]$idx]))
+  ctx <- risk_backtest_context()
+  est <- do.call(rbind, lapply(dates, function(d) do.call(rbind, lapply(windows, function(w) {
+    t <- max(which(ctx$dates <= d))
+    data.frame(date = ctx$dates[t], window = w, structure = structures, group = match(d, dates) * 100L + match(w, windows), stringsAsFactors = FALSE)
+  }))))
+  corr_of <- function(d, w, s) {
+    t <- match(d, ctx$dates); C <- stats::cor(diff(ctx$cm[(t - w):t, 1L + seq_len(N), drop = FALSE]))
+    switch(s, one = list(rho = matrix(1, N, N), nf = 1L),
+           pca2 = list(rho = lmm_factor_loadings(C, 2L)$rho, nf = 2L),
+           pca3 = list(rho = lmm_factor_loadings(C, 3L)$rho, nf = 3L),
+           exp = { A <- risk_corr_factor(C, "exp", fx$T_fix); list(rho = A %*% t(A), nf = NULL, beta = attr(A, "beta")) },
+           full = list(rho = lmm_factor_loadings(C)$rho, nf = NULL))
+  }
+  .force_all(environment())
+  rows <- .study_map(seq_len(nrow(est)), function(i) {
+    e <- est[i, ]; cr <- corr_of(e$date, e$window, e$structure)
+    rs <- lmm_coterminal_rescale(fx, ex, b, m, fx$vol, cr$rho, tv, fx$P0_fix1)
+    sim <- function(seed) lmm_simulate(fx$F0, fx$deltas, fx$T_fix, fx$T_pay, vol = rs$vol, rho = cr$rho, n_factors = cr$nf,
+                                       n_paths = n_paths, steps_per_period = 2L, antithetic = TRUE, P0_fix1 = fx$P0_fix1, seed = seed)
+    fit <- price_bermudan_lsm(sim(9100L + e$group), ex, b, K, m)   # common random numbers within a date x window
+    os <- sim(19100L + e$group); oos <- price_bermudan_lsm(os, ex, b, K, m, policy = fit$policy)
+    eu <- vapply(seq_along(ex), function(g) price_swaption_mc(os, ex[g], b, K, legs[[g]]$idx, legs[[g]]$tau)$price, 1)
+    data.frame(e, beta = if (is.null(cr$beta)) NA_real_ else cr$beta, rho_first_last = cr$rho[ex[1], b],
+               berm_bp = 1e4 * oos$price, berm_se_bp = 1e4 * oos$se, max_euro_bp = 1e4 * max(eu),
+               premium_bp = 1e4 * (oos$price - max(eu)), t(stats::setNames(1e4 * eu, paste0("euro_", fx$T_fix[ex], "y"))))
+  }, cores)
+  list(rows = do.call(rbind, rows), targets = data.frame(expiry = fx$T_fix[ex], vol = tv), strike = K, n_paths = n_paths)
+}
