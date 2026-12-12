@@ -16,6 +16,7 @@ The project began as CQF-style coursework spread across ten snapshot folders. Co
 | LMM | Term rates (LIBOR-style) or compounded overnight rates (€STR/SOFR forward market model), displaced diffusion for negative rates, terminal and spot measures, Euler, predictor-corrector or Glasserman-Zhao (arbitrage-free) stepping, PCA factor reduction, antithetic variates and numeraire-deflated pricing |
 | Volatility | Rebonato abcd instantaneous vol with per-forward k_i and cap-to-caplet stripping |
 | Calibration | Caplets fix the vols, while swaptions fix the correlation decay through the Hull-White (2000) formula (Rebonato optional) |
+| Scenarios | Swaption P&L under parallel, twist and butterfly OIS curve shocks, by full revaluation of the annuity and forward |
 | Hedging | Delta-hedge backtest of a swaption with the forward swap along LMM paths, at any rebalancing frequency and hedge vol |
 | Real-data risk | One-day and ten-day VaR and expected shortfall for five swap books using the ECB AAA euro-area curve |
 | Products | Caplets, European payer swaptions (any fixed-leg frequency), Bermudan swaptions |
@@ -42,6 +43,7 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp, with a duality gap of 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 | ECB euro curve risk, 27 Gaussian variants, Aug 2007 to Nov 2026 (4,925 days) | All 27 breach their 99% VaR on more than 1% of days, and the plain lognormal model cannot run in the 2014-2021 negative-rate years. Period breakdown in section 10 of the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) |
 | €STR forward market model: RFR caplets vs Black with decayed variance and real €STR fixings 2019-2026 | MC within 1 SE. The unknown part of a compounded rate decays like (1-f)^1.86 (model 1.5, no-decay 0.5) |
+| Swaption scenario P&L, parallel / twist / butterfly shocks | Zero bump gives zero P&L, payer minus receiver P&L equals the forward swap's P&L to 1e-12, and small bumps match Black delta to 1e-6. Full revaluation sits above the delta estimate on both sides (gamma), +281 / -173 bp for a +/-100 bp parallel move |
 | Shifted LMM on the ECB curve of 9 Mar 2020 (all forwards -79 to -108 bp) | caplets match shifted Black (max z 1.5). Terminal and spot agree. Normal-vol round trip 1e-10 |
 | ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t. The t(5) model has a lower FZ0 score in all 20 pairs, significantly lower in 6 after a Holm correction for 20 tests (13 uncorrected) |
 
@@ -49,7 +51,7 @@ The tests check the checks. With the LMM drift sign flipped, as in the original 
 
 ![drift check](docs/figures/04_drift_check.png)
 
-More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png).
+More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png), [scenario P&L](docs/figures/12_scenario_pnl.png).
 
 ## Issues found and fixed
 
@@ -93,6 +95,7 @@ Rscript validation/score_risk_t.R                  # t vs Gaussian, FZ0 Diebold-
 Rscript validation/fig_risk_backtest_t.R           # figure 09
 Rscript validation/run_rfr_shift.R 200000          # RFR + negative rates, about 2 min
 Rscript validation/fig_rfr_shift.R                 # figures 10-11
+Rscript validation/fig_scenario_pnl.R              # figure 12, seconds
 cd validation
 quarto render validation_report.qmd                # then move the HTML to docs/
 ```
