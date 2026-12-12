@@ -20,6 +20,8 @@ golden_cases <- function() {
   leg <- lmm_fixed_leg(8L, 19L, fx$deltas, 4L)
   set.seed(1); C <- stats::cor(matrix(stats::rnorm(400 * 12), 400) %*% chol(exp(-0.2 * abs(outer(1:12, 1:12, "-")))))
   TT <- seq_len(12) / 2
+  # eigenvector signs are arbitrary and differ between LAPACK builds: make each column's largest entry positive
+  signed <- function(B) { B <- unclass(B); i <- cbind(apply(abs(B), 2L, which.max), seq_len(ncol(B))); sweep(B, 2L, sign(B[i]), "*") }
 
   list(
     ois_nodes = disc$nodes,
@@ -37,9 +39,9 @@ golden_cases <- function() {
     rebonato_curve = rebonato_swaption_vol(tn, 5L, 24L, vf, rho)$vol,
     hw1f_jamshidian = hw1f_payer_swaption_price(disc, val, as.Date("2027-01-04"), as.Date("2032-01-05"), 0.03, 0.05, 0.01),
     bermudan_lsm = { r <- price_bermudan_lsm(sim_of(), c(5L, 9L, 13L, 17L), 20L, 0.031, m = 4L); c(r$price, r$se) },
-    risk_corr_full = unclass(risk_corr_factor(C, "full", TT)),
+    risk_corr_full = signed(risk_corr_factor(C, "full", TT)),
     risk_corr_exp = { A <- risk_corr_factor(C, "exp", TT); c(beta = attr(A, "beta"), A %*% t(A)) },
-    risk_corr_pca2 = unclass(risk_corr_factor(C, "pca2", TT)),
+    risk_corr_pca2 = signed(risk_corr_factor(C, "pca2", TT)),
     risk_sim = { set.seed(3); risk_lmm_simulate(rep(0.03, 12), rep(0.006, 12), risk_corr_factor(C, "pca2", TT), "sln", 0.02, 10L, 500L, delta = 0.5)[[1]][1:5, ] },
     backtests = c(kupiec = backtest_kupiec(rep(c(TRUE, FALSE), c(4, 246)), 0.01)[["p_value"]],
                   basel = basel_zone(4), es_z2 = backtest_es_z2(c(1, 3, 5), c(2, 2, 2), c(3, 3, 3))),
