@@ -249,7 +249,7 @@ study_timestep <- function(steps = c(1L, 2L, 4L, 8L), schemes = c("euler", "pc")
   out[order(out$scheme, out$steps_per_period), ]
 }
 
-#' Swaption delta-hedge study (roadmap E2)
+#' Swaption delta-hedge study
 #'
 #' Sells the 2y x 3y ATM payer swaption (annual fixed leg) of the standard
 #' fixture and delta-hedges it at the Hull-White 2000 vol and at that vol
@@ -285,7 +285,7 @@ study_hedge <- function(n_batches = 4L, n_paths = 20000L, freqs = c(1, 2, 4, 8, 
   out
 }
 
-#' Cross-model Bermudan study: Hull-White 1F tree vs LMM (roadmap D)
+#' Cross-model Bermudan study: Hull-White 1F tree vs LMM
 #'
 #' Instrument: the fixture's Bermudan payer (exercise 1.25y, 2.25y, 3.25y,
 #' 4.25y into the swap ending 5.25y, annual fixed leg, ATM strike). The

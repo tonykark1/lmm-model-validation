@@ -1,4 +1,4 @@
-context("Glasserman-Zhao scheme and Hull-White (2000) approximation (roadmap B)")
+context("Glasserman-Zhao scheme and Hull-White (2000) approximation")
 
 gz_inputs <- function(N = 20L) {
   T_fix <- 0.25 * seq_len(N)

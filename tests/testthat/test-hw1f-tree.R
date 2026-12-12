@@ -1,4 +1,4 @@
-context("HW1F trinomial tree and cross-model Bermudan (roadmap D)")
+context("HW1F trinomial tree and cross-model Bermudan")
 
 tree_setup <- function() {
   fx <- study_fixture(); P0 <- lmm_discount_function(fx, fx$P0_fix1)

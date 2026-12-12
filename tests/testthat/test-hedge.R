@@ -1,4 +1,4 @@
-context("Swaption delta-hedge backtest (roadmap E2)")
+context("Swaption delta-hedge backtest")
 
 test_that("one forward = pure Black: hedge error has zero mean and falls like 1/sqrt(n)", {
   # a one-period swaption on the last forward: under the terminal measure the

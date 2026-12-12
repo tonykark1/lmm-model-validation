@@ -73,7 +73,7 @@ R/                      package source (curves_*, vol_*, lmm_*, hw1f, hw1f_tree,
 man/                    help pages, generated from roxygen comments
 tests/testthat/         package regression tests; run with R CMD check --as-cran
 inst/extdata/           synthetic / illustrative inputs and ECB AAA curve data, with SOURCE.md
-validation/             report source, figure script, study runner, saved results
+validation/             report source, study and backtest runners, figure script, saved results
 docs/                   rendered validation report and figures
 scripts/run_all.R       end-to-end pipeline: curves -> HW1F -> caps -> abcd -> correlation
 ```
@@ -83,46 +83,30 @@ scripts/run_all.R       end-to-end pipeline: curves -> HW1F -> caps -> abcd -> c
 ```sh
 R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz
 R CMD check --as-cran rateslmm_0.1.0.tar.gz
-Rscript scripts/run_all.R
-Rscript validation/make_figures.R                 # about 4 min
-Rscript validation/run_studies.R report 8         # about 2 min on 8 cores
-Rscript validation/run_hedge.R 10                 # hedge backtest, about 2 min on 10 cores
-Rscript validation/run_cross_model.R 10           # HW1F vs LMM Bermudan, about 2 min on 10 cores
-Rscript validation/run_risk_backtest.R 20 20000 10 # ECB risk, checkpointed
-Rscript validation/fig_risk_backtest.R             # figure 08 after the ECB run
-Rscript validation/run_risk_backtest_t.R 20 20000  # Student-t shocks, about 1 h on 20 cores
-Rscript validation/score_risk_t.R                  # t vs Gaussian, FZ0 Diebold-Mariano
-Rscript validation/fig_risk_backtest_t.R           # figure 09
-Rscript validation/run_rfr_shift.R 200000          # RFR + negative rates, about 2 min
-Rscript validation/fig_rfr_shift.R                 # figures 10-11
-Rscript validation/fig_scenario_pnl.R              # figure 12, seconds
-cd validation
-quarto render validation_report.qmd                # then move the HTML to docs/
+Rscript scripts/run_all.R                                 # curves -> HW1F -> caps -> abcd -> correlation
+Rscript validation/run_studies.R report 8                 # MC convergence, coverage, time step, Bermudan bounds (~2 min)
+Rscript validation/run_studies.R hedge 10                 # also: cross_model, approximations, caplet_probe
+Rscript validation/run_studies.R rfr_shift 200000         # ESTR forward market model + negative rates (~2 min)
+Rscript validation/run_risk_backtest.R gauss 20 20000 10  # ECB risk, 27 Gaussian variants, checkpointed
+Rscript validation/score_risk_backtest.R gauss 1370
+Rscript validation/run_risk_backtest.R t 20 20000         # Student-t shocks (~1 h on 20 cores)
+Rscript validation/score_risk_backtest.R t                # t vs Gaussian, FZ0 Diebold-Mariano
+Rscript validation/make_figures.R                         # all 12 figures (~4 min)
+cd validation && quarto render validation_report.qmd      # then move the HTML to docs/
 ```
 
 The example runs all ECB forecasts at 20,000 paths. To reproduce the saved
 mixed-path study from an empty checkpoint directory, run the first 137 chunks
 at 200,000 paths with `RISK_MAX_CHUNKS=137`, then clear that variable and resume at
-20,000 with `RISK_HIGH_PATH_DAYS=1370`. Both runs use 10 forecast dates per chunk.
+20,000; the `1370` passed to the scorer marks those first forecast dates. Both runs use 10 forecast dates per chunk.
 
 ### Overnight reference run
 
-`Rscript validation/run_studies.R overnight 10` runs the studies at reference size. It took 1 h 47 min on
-10 cores and saved `validation/results/overnight.rds`, which the report uses when present. What it showed
-beyond the report-size run:
+`Rscript validation/run_studies.R overnight 10` (1 h 47 min on 10 cores) reruns the studies at reference size; the report uses `validation/results/overnight.rds` when present. It showed:
 
-- **Time-step bias** is significant at one step per period (Euler 4.2 SE, predictor-corrector 3.4 SE),
-  and within noise from two steps on.
-- **An apparent caplet bias** (0.044 bp, z = -2.4 at 1M paths) turned out to be noise. The midpoint-vol
-  explanation was rejected analytically: it gives +0.0008 bp, the wrong sign and 50 times too small. A
-  fresh-seed probe with 1M paths per cell found no bias at any step size (all |z| < 0.7). The 256k-1M
-  convergence points share seeds, which made the fluctuation look persistent.
-- **The Rebonato gap** (~20 vol bp, 1-1.5% of the vol) is explained. It is the same across measures,
-  schemes, step sizes, horizons, day counts and curve shapes, and the Hull-White (2000) formula with
-  moving weights matches Monte Carlo (+0.5 vol bp mean over 25 cells). Rebonato's frozen float-leg
-  weights do not fit swaptions that pay an annual fixed leg against quarterly floats (+12 to +28 vol bp in
-  every setup tried). With matching legs the formulas coincide on a flat curve and are within about 6 vol bp
-  on a realistic slope. See section 5 of the report for the hypothesis table.
+- **Time-step bias** is significant only at one step per period (Euler 4.2 SE, predictor-corrector 3.4 SE).
+- **An apparent 0.044 bp caplet bias** (z = -2.4 at 1M paths) was noise from shared seeds: a fresh-seed probe found all |z| < 0.7.
+- **The ~20 vol bp Rebonato gap** comes from frozen float-leg weights against an annual fixed leg; Hull-White (2000) with moving weights matches Monte Carlo (+0.5 vol bp mean). Report section 5 has the hypothesis table.
 
 ## Limitations
 

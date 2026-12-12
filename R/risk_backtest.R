@@ -130,9 +130,9 @@ risk_lmm_simulate <- function(F0, sig, A, dist = c("ln", "sln", "n"), shift = 0.
 #' @export
 risk_corr_factor <- function(C, type = c("full", "exp", "pca2"), TT) {
   type <- match.arg(type)
-  root <- function(R, r = ncol(R)) { e <- eigen(R, symmetric = TRUE); e$vectors[, 1:r, drop = FALSE] %*% diag(sqrt(pmax(e$values[1:r], 0)), r) }
+  root <- function(R, r = NULL) lmm_factor_loadings(R, r)$B   # eigen loadings, unit diagonal
   if (type == "full") return(root(C))
-  if (type == "pca2") { A <- root(C, 2L); return(A / sqrt(rowSums(A^2))) }
+  if (type == "pca2") return(root(C, 2L))
   dT <- abs(outer(TT, TT, "-")); od <- upper.tri(C)
   b <- stats::optimize(function(b) sum((C[od] - exp(-b * dT[od]))^2), c(1e-4, 10), tol = 1e-8)$minimum
   A <- root(exp(-b * dT)); attr(A, "beta") <- b; A

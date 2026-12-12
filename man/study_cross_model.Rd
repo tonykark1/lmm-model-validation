@@ -2,7 +2,7 @@
 % Please edit documentation in R/validation_studies.R
 \name{study_cross_model}
 \alias{study_cross_model}
-\title{Cross-model Bermudan study: Hull-White 1F tree vs LMM (roadmap D)}
+\title{Cross-model Bermudan study: Hull-White 1F tree vs LMM}
 \usage{
 study_cross_model(
   n_paths = 20000L,

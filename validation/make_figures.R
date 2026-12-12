@@ -163,11 +163,184 @@ for (r in seq_along(E)) for (s in seq_along(Tn)) {
 mtext("abcd vols calibrated to the illustrative caps, beta = 0.1, 4 x 40k antithetic paths pooled", side = 3, line = 0.3,
       cex = 0.75, col = col["ink2"])
 dev.off()
-cat("written:", list.files(out), "\n")
 
-source("validation/fig_hedge.R")
-source("validation/fig_cross_model.R")
-source("validation/fig_risk_backtest.R")
-source("validation/fig_risk_backtest_t.R")
-source("validation/fig_rfr_shift.R")
-source("validation/fig_scenario_pnl.R")
+# Figures 6-11 read saved study results (validation/run_studies.R, run/score_risk_backtest.R);
+# each is skipped if its results file is missing.
+result <- function(f) { p <- file.path("validation/results", f); if (file.exists(p)) readRDS(p) }
+panels <- function(file, n = 2L, w = 2000, h = 900) {
+  png(file.path(out, file), width = w, height = h, res = 200, bg = "#fcfcfb")
+  par(mfrow = c(1, n), mar = c(4.2, 4.6, 3.2, 1.2), col.axis = col["ink2"], col.lab = col["ink"], col.main = col["ink"],
+      fg = col["ink2"], las = 1, cex.main = 0.95, font.main = 1, bty = "n", tcl = -0.25, mgp = c(2.8, 0.6, 0))
+}
+key <- function(pos, labels, cols, cex = 0.7, ...) legend(pos, labels, col = cols, bty = "n", cex = cex, text.col = col["ink"], ...)
+
+# 6. swaption delta-hedge backtest ---------------------------------------
+if (!is.null(hd <- result("hedge.rds"))) {
+  panels("06_hedge_pnl.png")
+  tb <- hd$abcd$table; hv <- sort(unique(tb$hedge_vol)); cs <- col[c("orange", "blue", "aqua")]
+  labs <- sprintf(c("hedge vol %.1f%% (3 pts low)", "hedge vol %.1f%% (HW2000)", "hedge vol %.1f%% (3 pts high)"), 100 * hv)
+  n <- sort(unique(tb$n_rebal)); yl <- range(c(tb$sd_bp, hd$flat$table$sd_bp))
+  plot(NA, xlim = range(n), ylim = yl, log = "xy", xlab = "Rebalances to expiry (log)",
+       ylab = "Std dev of hedge P&L (bp of notional, log)", main = "Hedge error against rebalancing frequency")
+  abline(h = axTicks(2), col = col["grid"])
+  lines(n, tb$sd_bp[1] * sqrt(n[1] / n), col = col["ink2"], lty = 3)
+  for (h in seq_along(hv)) { d <- tb[tb$hedge_vol == hv[h], ]; lines(d$n_rebal, d$sd_bp, col = cs[h], lwd = 2); points(d$n_rebal, d$sd_bp, pch = 19, col = cs[h], cex = 0.7) }
+  fl <- hd$flat$table; fl <- fl[fl$hedge_vol == sort(unique(fl$hedge_vol))[2], ]
+  lines(fl$n_rebal, fl$sd_bp, col = col["blue"], lwd = 2, lty = 2)
+  key("bottomleft", c(labs, "flat 20% vol LMM, HW2000 hedge vol", "1 / sqrt(n) reference"), c(cs, col["blue"], col["ink2"]),
+      lwd = c(2, 2, 2, 2, 1), lty = c(1, 1, 1, 2, 3))
+  plot(NA, xlim = range(n), ylim = c(0, 1), log = "x", xlab = "Rebalances to expiry (log)",
+       ylab = "Share of paths with a gain", main = "Mis-specified vol: the P&L sign follows the vol error")
+  abline(h = seq(0, 1, 0.25), col = col["grid"])
+  for (h in seq_along(hv)) { d <- tb[tb$hedge_vol == hv[h], ]; lines(d$n_rebal, d$p_gain, col = cs[h], lwd = 2); points(d$n_rebal, d$p_gain, pch = 19, col = cs[h], cex = 0.7) }
+  key("bottomleft", labs, cs, lwd = 2)
+  invisible(dev.off())
+}
+
+# 7. cross-model Bermudan: HW1F tree vs LMM -------------------------------
+if (!is.null(cm <- result("cross_model.rds"))) {
+  panels("07_cross_model_bermudan.png")
+  lm_ <- cm$lmm; bd <- cm$bounds; hs <- cm$hw_sweep
+  yl <- range(c(lm_$premium_bp, hs$premium_bp, cm$hw$premium_bp, lm_$premium_bp[match(bd$beta, lm_$beta)] + bd$gap_bp + 2 * bd$gap_se_bp))
+  yl <- c(floor(yl[1] / 10) * 10, ceiling(yl[2] / 10) * 10)
+  x <- seq_along(lm_$beta)
+  plot(NA, xlim = c(0.7, length(x) + 0.3), ylim = yl, xaxt = "n", xlab = "LMM correlation decay beta (0 = one factor)",
+       ylab = "Bermudan minus max European (bp)", main = "LMM: same Europeans, premium grows with decorrelation")
+  axis(1, at = x, labels = lm_$beta); abline(h = pretty(yl), col = col["grid"])
+  abline(h = cm$hw$premium_bp, col = col["orange"], lwd = 2, lty = 2)
+  ib <- match(bd$beta, lm_$beta)
+  segments(x[ib], lm_$premium_bp[ib], x[ib], lm_$premium_bp[ib] + bd$gap_bp, col = col["blue"], lwd = 6, lend = 1)
+  lines(x, lm_$premium_bp, col = col["blue"], lwd = 2); points(x, lm_$premium_bp, pch = 19, col = col["blue"], cex = 0.8)
+  key("topleft", c("LMM, LSM lower bound", "LMM, up to Andersen-Broadie upper bound", sprintf("HW1F calibrated (a = %.2f)", cm$hw$a)),
+      col[c("blue", "blue", "orange")], cex = 0.72, lwd = c(2, 6, 2), lty = c(1, 1, 2))
+  plot(NA, xlim = range(hs$a), ylim = yl, xlab = "HW1F mean reversion a (sigma refitted)",
+       ylab = "Bermudan minus max European (bp)", main = "HW1F: premium grows with mean reversion")
+  abline(h = pretty(yl), col = col["grid"])
+  abline(h = lm_$premium_bp[lm_$beta == 0], col = col["blue"], lwd = 2, lty = 3)
+  abline(h = lm_$premium_bp[lm_$beta == 0.1], col = col["blue"], lwd = 2, lty = 2)
+  lines(hs$a, hs$premium_bp, col = col["orange"], lwd = 2); points(hs$a, hs$premium_bp, pch = 19, col = col["orange"], cex = 0.8)
+  points(cm$hw$a, cm$hw$premium_bp, pch = 21, bg = "#fcfcfb", col = col["orange"], cex = 1.4, lwd = 2)
+  key("topleft", c("HW1F (open dot: free (a, sigma) fit)", "LMM one factor", "LMM beta = 0.1"),
+      col[c("orange", "blue", "blue")], cex = 0.72, lwd = 2, lty = c(1, 3, 2))
+  invisible(dev.off())
+}
+
+# 8. real-data risk backtest ---------------------------------------------
+if (!is.null(rb <- result("risk_backtest.rds"))) {
+  rolling <- rb$rolling; sm <- rb$summary
+  panels("08_risk_backtest.png")
+  sel <- list(c("hist250", "sln", col[["orange"]]), c("ewma97", "sln", col[["blue"]]), c("hist250", "ln", col[["ink2"]]))
+  upper <- max(14, max(rolling$count, na.rm = TRUE) + 2)
+  plot(NA, xlim = range(rolling$date), ylim = c(0, upper), xaxt = "n", xlab = "",
+       ylab = "Exceptions in the last 250 days", main = "10y payer, 1-day 99% VaR")
+  yr <- seq(as.Date("2008-01-01"), as.Date("2026-01-01"), by = "2 years"); axis(1, yr, format(yr, "%Y"))
+  rect(as.Date("2014-01-01"), -1, as.Date("2022-01-01"), upper + 1, col = "#efeeea", border = NA)
+  abline(h = c(5, 10), col = col["ink2"], lty = c(3, 2), lwd = 0.8)
+  text(min(rolling$date), c(5.5, 10.5), c("Yellow zone", "Red zone"), adj = 0, cex = 0.62, col = col["ink2"])
+  for (s in sel) { d <- rolling[rolling$vol == s[1] & rolling$dist == s[2], ]; lines(d$date, d$count, col = s[3], lwd = 1.6) }
+  key("topright", c("Shifted lognormal, 250-day", "Shifted lognormal, EWMA 0.97", "Lognormal, 250-day"),
+      sapply(sel, `[`, 3), cex = 0.68, lwd = 2)
+  x <- sm[sm$horizon == 1 & sm$dist == "sln" & sm$corr == "full", ]
+  books <- c("pay2", "pay5", "pay10", "steep2s10s", "fly2s5s10s"); vols <- c("hist250", "hist750", "ewma97")
+  cs <- col[c("orange", "aqua", "blue")]
+  plot(NA, xlim = c(0.5, 5.5), ylim = c(0, max(3, 100 * max(x$rate99) * 1.3)), xaxt = "n", xlab = "",
+       ylab = "1-day 99% VaR exception rate (%)", main = "Exception rate by book (target 1%)")
+  axis(1, 1:5, c("2y", "5y", "10y", "2s10s", "2s5s10s fly"), cex.axis = 0.8)
+  abline(h = axTicks(2), col = col["grid"]); abline(h = 1, col = col["ink2"], lty = 3)
+  for (v in seq_along(vols)) for (b in seq_along(books)) {
+    r <- x[x$vol == vols[v] & x$book == books[b], ]
+    points(b + (v - 2) * 0.18, 100 * r$rate99, pch = 19, col = cs[v], cex = 1.1)
+  }
+  key("topleft", c("250-day equal weight", "750-day equal weight", "EWMA 0.97"), cs, pch = 19)
+  invisible(dev.off())
+}
+
+# 9. Gaussian vs Student-t one-day forecasts -------------------------------
+if (!is.null(rt <- result("risk_backtest_t.rds"))) {
+  breach <- subset(rt$summary$all, horizon == 1L); scores <- subset(rt$dm, horizon == 1L)
+  books <- c(pay2 = "2y payer", pay5 = "5y payer", pay10 = "10y payer", steep2s10s = "2s10s", fly2s5s10s = "2s5s10s fly")
+  shocks <- c(gauss = "Gaussian", t5 = "Student-t (5 df)", t_est = "Student-t (fitted df)")
+  colours <- setNames(col[c("ink2", "orange", "blue")], names(shocks))
+  symbols <- c(gauss = 19L, t5 = 17L, t_est = 15L); offsets <- c(gauss = -0.18, t5 = 0, t_est = 0.18)
+  variants <- unique(breach[c("vol", "dist")]); variants <- variants[order(variants$vol, variants$dist), ]
+  vol_names <- c(ewma97 = "EWMA 0.97", hist250 = "250-day"); dist_names <- c(n = "normal forwards", sln = "shifted lognormal")
+  breach_ylim <- c(0, 100 * max(breach$rate99) * 1.1); score_ylim <- extendrange(c(0, scores$dm_mean), f = 0.07)
+  png(file.path(out, "09_risk_backtest_t.png"), width = 2100, height = 1900, res = 200, bg = "#fcfcfb")
+  layout(rbind(c(1L, 1L), matrix(2:9, 4L, 2L, byrow = TRUE)), heights = c(0.7, rep(2.2, 4L)))
+  par(mar = rep(0, 4)); plot.new(); plot.window(xlim = c(0, 1), ylim = c(0, 1), xaxs = "i", yaxs = "i")
+  text(0.5, 0.72, "One-day tail forecasts by swap book", cex = 1.32, col = col["ink"])
+  legend(0.5, 0.24, unname(shocks), horiz = TRUE, xjust = 0.5, yjust = 0.5, col = colours, pch = symbols, bty = "n", cex = 0.85)
+  par(mar = c(2.6, 4.3, 1.6, 0.7), mgp = c(2.35, 0.5, 0), col.axis = col["ink2"], col.lab = col["ink"], col.main = col["ink"],
+      las = 1, bty = "n", tcl = -0.25, cex.axis = 0.83, cex.main = 0.88)
+  for (i in seq_len(nrow(variants))) {
+    v <- variants[i, ]; label <- paste(vol_names[[v$vol]], dist_names[[v$dist]], sep = " / ")
+    for (is_breach in c(TRUE, FALSE)) {
+      data <- if (is_breach) breach else scores
+      d <- data[data$vol == v$vol & data$dist == v$dist, ]
+      plot(NA, xlim = c(0.55, length(books) + 0.45), ylim = if (is_breach) breach_ylim else score_ylim, xaxt = "n",
+           xlab = "", ylab = if (is_breach) "99% VaR breaches (%)" else "FZ0: t minus Gaussian", main = label)
+      abline(h = axTicks(2), col = col["grid"]); abline(h = if (is_breach) 1 else 0, lty = 2L, col = col["ink2"])
+      axis(1, seq_along(books), unname(books), cex.axis = 0.76)
+      points(match(d$book, names(books)) + offsets[d$shock], if (is_breach) 100 * d$rate99 else d$dm_mean,
+             col = colours[d$shock], pch = symbols[d$shock], cex = 1.05)
+    }
+  }
+  invisible(dev.off())
+}
+
+# 10. ESTR and the forward market model; 11. negative rates with a shifted LMM
+if (!is.null(r <- result("rfr_shift.rds"))) {
+  panels("10_rfr_estr.png")
+  e <- r$estr; p <- r$periods; yl <- range(100 * c(e$estr, p$realized))
+  plot(e$date, 100 * e$estr, type = "n", ylim = yl, xlab = "", ylab = "Rate (%)", main = "ESTR and its 3-month compounded rate")
+  abline(h = axTicks(2), col = col["grid"]); abline(h = 0, col = col["ink2"], lty = 3)
+  lines(e$date, 100 * e$estr, col = col["ink2"], lwd = 1)
+  lines(p$end, 100 * p$realized, col = col["blue"], lwd = 1.8, type = "s")   # plotted at payment
+  key("bottomright", c("Daily ESTR", "3m compounded in arrears (at payment)"), col[c("ink2", "blue")], lwd = c(1, 1.8))
+  d <- r$decay
+  plot(d$fraction, d$ratio, type = "n", ylim = c(0, 1), xlab = "Share of the accrual period elapsed",
+       ylab = "Remaining error SD / SD at the start", main = sprintf("What is still unknown (%d periods)", r$n_periods))
+  abline(h = axTicks(2), col = col["grid"])
+  lines(d$fraction, d$no_decay, col = col["ink2"], lwd = 1.4, lty = 2)
+  lines(d$fraction, d$fmm_linear, col = col["orange"], lwd = 1.8)
+  points(d$fraction, d$ratio, pch = 19, col = col["blue"], cex = 1.1)
+  key("topright", c("Real ESTR", "Forward market model, linear decay: (1-f)^1.5", "Vol kept to payment: (1-f)^0.5"),
+      col[c("blue", "orange", "ink2")], cex = 0.68, pch = c(19, NA, NA), lty = c(NA, 1, 2), lwd = c(NA, 1.8, 1.4))
+  invisible(dev.off())
+
+  panels("11_negative_rates.png")
+  Tq <- 0.25 * seq_along(r$F_neg) - 0.125
+  plot(Tq, 1e4 * r$F_neg, type = "n", ylim = c(min(1e4 * r$F_neg) - 20, 10), xlab = "Years",
+       ylab = "3-month forward (bp)", main = sprintf("ECB AAA curve on %s", format(r$neg_date, "%d %b %Y")))
+  abline(h = axTicks(2), col = col["grid"]); abline(h = 0, col = col["ink2"], lty = 3)
+  lines(Tq, 1e4 * r$F_neg, col = col["blue"], lwd = 1.8); points(Tq, 1e4 * r$F_neg, pch = 19, cex = 0.6, col = col["blue"])
+  s <- r$smile; sh <- sort(unique(s$shift)); cs <- col[c("orange", "aqua", "blue", "ink2")]
+  plot(NA, xlim = range(s$K_bp), ylim = range(s$normal_vol_bp) + c(-2, 2), xlab = "Strike (bp)",
+       ylab = "Normal implied vol (bp)", main = "5y caplet: same ATM vol, different shift")
+  abline(h = axTicks(2), col = col["grid"])
+  for (k in seq_along(sh)) { x <- s[s$shift == sh[k], ]; lines(x$K_bp, x$normal_vol_bp, col = cs[k], lwd = 1.8) }
+  key("top", sprintf("Shift %g%%", 100 * sh), cs, lwd = 1.8, ncol = 2)
+  invisible(dev.off())
+}
+
+# 12. swaption P&L under curve scenarios: full revaluation vs delta estimate (package only)
+bumps <- seq(-100, 100, by = 10)
+sc <- scenario_pnl_swaption(disc, val, "2Y", "5Y", vol = 0.25, bumps_bp = bumps)
+d1 <- scenario_pnl_swaption(disc, val, "2Y", "5Y", vol = 0.25, bumps_bp = c(-1, 1))   # 1 bp sensitivity per shape
+panels("12_scenario_pnl.png", n = 3L, w = 2200, h = 820)
+par(mar = c(4.2, 4.6, 3, 1), oma = c(0, 0, 1.6, 0), cex.main = 1)
+yl <- range(1e4 * sc$pnl) * 1.08
+for (sh in c("parallel", "twist", "butterfly")) {
+  x <- sc[sc$shape == sh, ]; s1 <- d1[d1$shape == sh, ]; dv01 <- (s1$pnl[2] - s1$pnl[1]) / 2
+  plot(x$bump_bp, 1e4 * x$pnl, type = "n", ylim = yl, xlab = "Curve shock (bp)", ylab = if (sh == "parallel") "P&L (bp of notional)" else "",
+       main = c(parallel = "Parallel", twist = "Twist (0 short end, +shock long end)", butterfly = "Butterfly (hump at 10y)")[[sh]])
+  abline(h = axTicks(2), col = col["grid"]); abline(h = 0, v = 0, col = col["ink2"], lty = 3)
+  lines(x$bump_bp, 1e4 * dv01 * x$bump_bp, col = col["orange"], lwd = 1.6, lty = 2)
+  lines(x$bump_bp, 1e4 * x$pnl, col = col["blue"], lwd = 2.2)
+  if (sh == "parallel") key("topleft", c("Full revaluation", "Delta estimate (1 bp DV01 x shock)", "Old function: always 0"),
+                            col[c("blue", "orange", "ink2")], cex = 0.8, lwd = c(2.2, 1.6, 1), lty = c(1, 2, 3))
+}
+mtext(sprintf("2y x 5y ATM payer swaption, 25%% Black vol, example OIS curve: base price %.0f bp; strike, expiry and vol fixed",
+              1e4 * (sc$price[1] - sc$pnl[1])), outer = TRUE, cex = 0.72, col = col["ink2"], line = 0.2)
+invisible(dev.off())
+cat("written:", list.files(out), "\n")

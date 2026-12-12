@@ -2,7 +2,7 @@
 % Please edit documentation in R/validation_studies.R
 \name{study_hedge}
 \alias{study_hedge}
-\title{Swaption delta-hedge study (roadmap E2)}
+\title{Swaption delta-hedge study}
 \usage{
 study_hedge(
   n_batches = 4L,

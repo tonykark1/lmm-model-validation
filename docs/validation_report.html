@@ -3167,7 +3167,7 @@ vertical-align: -.125em;
 </tr>
 </tbody>
 </table>
-<p><strong>Findings</strong> (200k paths per setup, pooled from 10 independent runs, numbers from the full study, <code>validation/run_hedge.R</code>):</p>
+<p><strong>Findings</strong> (200k paths per setup, pooled from 10 independent runs, numbers from the full study, <code>run_studies.R hedge</code>):</p>
 <ul>
 <li><strong>The hedge works, and its error falls like 1/sqrt(n).</strong> At the Hull-White 2000 vol the P&amp;L spread falls from about 52 bp at 2 rebalances to 3.6 bp at 512 under flat vols. Pure 1/sqrt(n) would give 3.2 bp. The log-log slope over 2-32 rebalances is -0.47. A one-forward case, where Black is exact, gives -0.5 in the tests.</li>
 <li><strong>The floor measures model mismatch.</strong> Under humped abcd vols the spread stops at about 5 bp, against 3.4 bp for 1/sqrt(n). A single constant hedge vol cannot follow a swap-rate vol that changes over time, so the residual is what a constant-vol Black hedge cannot remove. Under flat vols, where the swap rate is close to lognormal, the floor almost disappears.</li>
@@ -3269,7 +3269,7 @@ vertical-align: -.125em;
 </div>
 </div>
 </div>
-<p><strong>Findings</strong> (<code>validation/run_cross_model.R</code>, 2 minutes on 10 cores):</p>
+<p><strong>Findings</strong> (<code>run_studies.R cross_model</code>, 2 minutes on 10 cores):</p>
 <ul>
 <li><strong>Same Europeans, different Bermudan.</strong> The largest co-terminal European is about 112 bp in both models. The Bermudan is about 170 bp under HW1F and 150 bp under the base LMM (beta = 0.1). That is a 20 bp (14%) model-risk spread on one trade, and every European check would pass for both models.</li>
 <li><strong>The mechanism is intertemporal correlation.</strong> A Bermudan’s value over its best European comes from the option to wait and switch between co-terminal swaps, which depends on how the swap rate at one exercise date moves with the rate at the next. Europeans fix each swap rate’s variance to its own expiry, not those cross-date correlations. In the LMM, decorrelation (higher beta) raises the premium from 37 bp (one factor) to 52 bp or more (beta = 1). In HW1F, mean reversion does the same job: the premium rises from 28 bp at a = 0 to 58 bp at the fitted a = 0.51.</li>
@@ -3820,15 +3820,17 @@ vertical-align: -.125em;
 <section id="reproduce" class="level2">
 <h2 class="anchored" data-anchor-id="reproduce">Reproduce</h2>
 <pre><code>R CMD build . &amp;&amp; R CMD INSTALL rateslmm_0.1.0.tar.gz
-Rscript validation/run_studies.R report 8
-Rscript validation/run_risk_backtest.R 20 20000 10
-Rscript validation/score_risk_backtest.R 1370
-Rscript validation/run_risk_backtest_t.R 20 20000
-Rscript validation/score_risk_t.R
-Rscript validation/run_rfr_shift.R 200000
-Rscript validation/make_figures.R
-cd validation
-quarto render validation_report.qmd</code></pre>
+R CMD check --as-cran rateslmm_0.1.0.tar.gz
+Rscript scripts/run_all.R                                 # curves -&gt; HW1F -&gt; caps -&gt; abcd -&gt; correlation
+Rscript validation/run_studies.R report 8                 # MC convergence, coverage, time step, Bermudan bounds (~2 min)
+Rscript validation/run_studies.R hedge 10                 # also: cross_model, approximations, caplet_probe
+Rscript validation/run_studies.R rfr_shift 200000         # ESTR forward market model + negative rates (~2 min)
+Rscript validation/run_risk_backtest.R gauss 20 20000 10  # ECB risk, 27 Gaussian variants, checkpointed
+Rscript validation/score_risk_backtest.R gauss 1370
+Rscript validation/run_risk_backtest.R t 20 20000         # Student-t shocks (~1 h on 20 cores)
+Rscript validation/score_risk_backtest.R t                # t vs Gaussian, FZ0 Diebold-Mariano
+Rscript validation/make_figures.R                         # all 12 figures (~4 min)
+cd validation &amp;&amp; quarto render validation_report.qmd      # then move the HTML to docs/</code></pre>
 </section>
 
 </main>
