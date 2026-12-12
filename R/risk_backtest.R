@@ -337,7 +337,7 @@ risk_backtest_summary <- function(pnl, from = NULL, to = NULL) {
     if (horizon > 1L) d <- d[seq(1L, nrow(d), by = horizon), ]
     if (nrow(d) < 50L) return(NULL)
     L <- -d$realized; e99 <- L > d$var99; kp <- backtest_kupiec(e99, 0.01); ch <- backtest_christoffersen(e99)
-    bk <- backtest_berkowitz(d$pit)
+    bk <- if (all(is.na(d$pit))) c(sd = NA, ar1 = NA, p_value = NA) else backtest_berkowitz(d$pit)
     zones <- if (d$horizon[1] == 1 && nrow(d) >= 250) table(factor(basel_zone(stats::filter(e99, rep(1, 250), sides = 1)[-(1:249)]), c("green", "yellow", "red"))) else c(NA, NA, NA)
     data.frame(vol = d$vol[1], dist = d$dist[1], corr = d$corr[1], shock = d$shock[1], horizon = d$horizon[1], book = d$book[1],
                n = nrow(d), coverage = coverage, exc99 = kp[["x"]], rate99 = kp[["rate"]], kupiec_p = kp[["p_value"]],
@@ -349,4 +349,50 @@ risk_backtest_summary <- function(pnl, from = NULL, to = NULL) {
   out <- do.call(rbind, rows)
   if (!is.null(out)) rownames(out) <- NULL
   out
+}
+
+#' Recalibrate VaR and ES forecasts with past realized P&L
+#'
+#' Each variant x horizon x book is treated separately. The forecast for row
+#' t is rescaled using only rows whose P&L was known by then (at least
+#' `horizon` rows earlier), over the last `window` scorable rows.
+#'
+#' * "scale": one factor k, the root mean square of realized / model sd,
+#'   multiplies VaR, ES and sd. The model's shape is kept; only its width changes.
+#' * "conformal": VaR99 is multiplied by the split-conformal quantile of past
+#'   loss / VaR99 at 99% (the ceiling((n + 1) 0.99)-th order statistic, so
+#'   coverage is at least 99% if the scores are exchangeable). VaR97.5 and
+#'   ES97.5 are multiplied by the same quantity at 97.5%.
+#'
+#' The simulated distribution is not stored, so PITs cannot be recomputed and
+#' are set to NA.
+#' @param pnl the `pnl` table of the stacked daily results
+#' @param method "scale" or "conformal"
+#' @param window past scorable rows used per forecast
+#' @return `pnl` with var99, var975, es975, var99_sub and sd rescaled, pit NA,
+#'   and `factor` (the VaR99 multiplier). Rows without a full window are NA.
+#' @export
+risk_recalibrate <- function(pnl, method = c("scale", "conformal"), window = 500L) {
+  method <- match.arg(method)
+  if (is.null(pnl$shock)) pnl$shock <- "gauss"
+  cq <- function(s, a) { n <- length(s); k <- min(n, ceiling((n + 1) * a)); sort(s, partial = k)[k] }
+  key <- interaction(pnl$vol, pnl$dist, pnl$corr, pnl$shock, pnl$horizon, pnl$book, drop = TRUE)
+  f99 <- f975 <- rep(NA_real_, nrow(pnl))
+  for (idx in split(seq_len(nrow(pnl)), key)) {
+    idx <- idx[order(pnl$date[idx])]; h <- pnl$horizon[idx[1]]
+    ok <- !is.na(pnl$var99[idx]); valid <- which(ok); m <- cumsum(ok)
+    L <- -pnl$realized[idx]; z <- pnl$realized[idx] / pnl$sd[idx]
+    s99 <- L / pnl$var99[idx]; s975 <- L / pnl$var975[idx]
+    for (t in which(ok)) {
+      if (t <= h || m[t - h] < window) next
+      past <- valid[(m[t - h] - window + 1L):m[t - h]]
+      if (method == "scale") f99[idx[t]] <- f975[idx[t]] <- sqrt(mean(z[past]^2))
+      else { f99[idx[t]] <- cq(s99[past], 0.99); f975[idx[t]] <- cq(s975[past], 0.975) }
+    }
+  }
+  pnl$var99 <- pnl$var99 * f99; pnl$var99_sub <- pnl$var99_sub * f99
+  pnl$var975 <- pnl$var975 * f975; pnl$es975 <- pnl$es975 * f975
+  pnl$sd <- if (method == "scale") pnl$sd * f99 else ifelse(is.na(f99), NA, pnl$sd)
+  pnl$pit <- NA_real_; pnl$factor <- f99
+  pnl
 }

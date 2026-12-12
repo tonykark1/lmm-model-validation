@@ -164,7 +164,7 @@ mtext("abcd vols calibrated to the illustrative caps, beta = 0.1, 4 x 40k antith
       cex = 0.75, col = col["ink2"])
 dev.off()
 
-# Figures 6-11 read saved study results (validation/run_studies.R, run/score_risk_backtest.R);
+# Figures 6-13 read saved study results (validation/run_studies.R, run/score_risk_backtest.R);
 # each is skipped if its results file is missing.
 result <- function(f) { p <- file.path("validation/results", f); if (file.exists(p)) readRDS(p) }
 panels <- function(file, n = 2L, w = 2000, h = 900) {
@@ -343,4 +343,32 @@ for (sh in c("parallel", "twist", "butterfly")) {
 mtext(sprintf("2y x 5y ATM payer swaption, 25%% Black vol, example OIS curve: base price %.0f bp; strike, expiry and vol fixed",
               1e4 * (sc$price[1] - sc$pnl[1])), outer = TRUE, cex = 0.72, col = col["ink2"], line = 0.2)
 invisible(dev.off())
+# 13. recalibrating the Gaussian forecasts from past errors (score_risk_backtest.R recal)
+if (!is.null(rc <- result("risk_recalibration.rds"))) {
+  panels("13_risk_recalibration.png")
+  s <- subset(rc$summary$all, horizon == 1L & method %in% c("raw", "scale", "conformal"))
+  ms <- c(raw = "Model as is", scale = "Width rescaled", conformal = "Conformal 99%")
+  cs <- col[c("ink2", "blue", "orange")]; n <- s$n[1]
+  ok <- vapply(0:(3 * n %/% 100), function(k) backtest_kupiec(seq_len(n) <= k, 0.01)[["p_value"]] >= 0.05, TRUE)
+  band <- 100 * range(which(ok) - 1L) / n
+  plot(NA, xlim = c(0.5, 3.5), ylim = c(0, max(3, 100 * max(s$rate99) * 1.05)), xaxt = "n", xlab = "",
+       ylab = "1-day 99% VaR breach rate (%)", main = sprintf("%d variant-book forecasts, %d days", nrow(s) / 3, n))
+  rect(0.5, band[1], 3.5, band[2], col = "#efeeea", border = NA)
+  abline(h = axTicks(2), col = col["grid"]); abline(h = 1, col = col["ink2"], lty = 3)
+  axis(1, 1:3, sprintf("%s\n%d/%d rejected", ms, sapply(names(ms), function(m) sum(s$kupiec_p[s$method == m] < 0.05)),
+                       nrow(s) / 3), cex.axis = 0.72, padj = 0.6)
+  set.seed(1)
+  for (i in seq_along(ms)) { r <- s$rate99[s$method == names(ms)[i]]
+    points(i + runif(length(r), -0.22, 0.22), 100 * r, pch = 19, cex = 0.6, col = adjustcolor(cs[i], 0.75)) }
+  text(3.45, band[1], "Kupiec does not reject", adj = c(1, 1.4), cex = 0.62, col = col["ink2"])
+  f <- rc$factors
+  plot(NA, xlim = range(f$date), ylim = c(min(0.75, f$scale, f$conformal), 1.1 * max(f$scale, f$conformal)), xaxt = "n", xlab = "",
+       ylab = "Multiplier on the model's 99% VaR", main = "10y payer, 250-day shifted lognormal")
+  yr <- seq(as.Date("2010-01-01"), as.Date("2026-01-01"), by = "2 years"); axis(1, yr, format(yr, "%Y"))
+  rect(as.Date("2014-01-01"), 0, as.Date("2022-01-01"), 2, col = "#efeeea", border = NA)
+  abline(h = 1, col = col["ink2"], lty = 3)
+  lines(f$date, f$scale, col = col["blue"], lwd = 1.6); lines(f$date, f$conformal, col = col["orange"], lwd = 1.6)
+  key("topleft", c("Width rescaled (RMS of P&L / model sd)", "Conformal 99% (past loss / VaR)"), col[c("blue", "orange")], lwd = 2)
+  invisible(dev.off())
+}
 cat("written:", list.files(out), "\n")

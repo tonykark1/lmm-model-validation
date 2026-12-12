@@ -46,12 +46,13 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Swaption scenario P&L, parallel / twist / butterfly shocks | Zero bump gives zero P&L, payer minus receiver P&L equals the forward swap's P&L to 1e-12, and small bumps match Black delta to 1e-6. Full revaluation sits above the delta estimate on both sides (gamma), +281 / -173 bp for a +/-100 bp parallel move |
 | Shifted LMM on the ECB curve of 9 Mar 2020 (all forwards -79 to -108 bp) | caplets match shifted Black (max z 1.5). Terminal and spot agree. Normal-vol round trip 1e-10 |
 | ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t. The t(5) model has a lower FZ0 score in all 20 pairs, significantly lower in 6 after a Holm correction for 20 tests (13 uncorrected) |
+| ECB euro curve risk, Gaussian forecasts recalibrated from their own past errors (500-day window, 90 variant-book pairs, 4,425 days) | Rescaling the width leaves 85/90 one-day forecasts failing Kupiec; a rolling conformal multiplier on the 99% VaR leaves 2/90. The variance is about right but the 99% quantile is about 12% short: a tail-shape error. Breaches still cluster (Christoffersen rejects 40/90) |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
 ![drift check](docs/figures/04_drift_check.png)
 
-More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png), [scenario P&L](docs/figures/12_scenario_pnl.png).
+More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png), [scenario P&L](docs/figures/12_scenario_pnl.png), [recalibrated risk forecasts](docs/figures/13_risk_recalibration.png).
 
 ## Issues found and fixed
 
@@ -91,7 +92,8 @@ Rscript validation/run_risk_backtest.R gauss 20 20000 10  # ECB risk, 27 Gaussia
 Rscript validation/score_risk_backtest.R gauss 1370
 Rscript validation/run_risk_backtest.R t 20 20000         # Student-t shocks (~1 h on 20 cores)
 Rscript validation/score_risk_backtest.R t                # t vs Gaussian, FZ0 Diebold-Mariano
-Rscript validation/make_figures.R                         # all 12 figures (~4 min)
+Rscript validation/score_risk_backtest.R recal            # recalibrate from past errors (~1.5 min)
+Rscript validation/make_figures.R                         # all 13 figures (~4 min)
 cd validation && quarto render validation_report.qmd      # then move the HTML to docs/
 ```
 

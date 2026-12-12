@@ -1,6 +1,7 @@
 # Score the risk backtest from the raw forecasts, without rerunning the simulations.
 #   Rscript validation/score_risk_backtest.R gauss [200k_forecast_days]  -> risk_backtest.rds
 #   Rscript validation/score_risk_backtest.R t                           -> risk_backtest_t.rds
+#   Rscript validation/score_risk_backtest.R recal                       -> risk_recalibration.rds
 # "t" pairs the Student-t forecasts with the Gaussian ones on common dates and books (needs both raw files).
 suppressMessages(library(rateslmm))
 out_dir <- "validation/results"
@@ -78,6 +79,42 @@ score_t <- function(g, tr) {
        nu = tr$diag[tr$diag$shock == "t_est", c("date", "vol", "dist", "nu")], n_paths = tr$n_paths)
 }
 
+# Recalibrate the Gaussian forecasts from their own past errors (risk_recalibrate) and rescore.
+# Shifted-lognormal and normal variants only: they forecast every day, so the rolling windows
+# have no gaps. All methods are scored on the same days (those with a full 500-day window).
+score_recal <- function(pnl, window = 500L, alt_window = 250L) {
+  pnl <- pnl[pnl$dist %in% c("sln", "n"), ]; pnl$shock <- "gauss"
+  methods <- list(raw = pnl, scale = risk_recalibrate(pnl, "scale", window),
+                  conformal = risk_recalibrate(pnl, "conformal", window),
+                  scale_alt = risk_recalibrate(pnl, "scale", alt_window),
+                  conformal_alt = risk_recalibrate(pnl, "conformal", alt_window))
+  keep <- !is.na(methods$scale$var99) & !is.na(methods$conformal$var99)
+  methods <- lapply(methods, function(m) m[keep, ])
+  all_periods <- c(list(all = c("2007-01-01", "2030-01-01")), periods)
+  summ <- lapply(all_periods, function(p) do.call(rbind, lapply(names(methods), function(nm) {
+    s <- risk_backtest_summary(methods[[nm]], p[1], p[2]); if (is.null(s)) return(NULL); s$method <- nm; s })))
+  key <- function(d) interaction(d$vol, d$dist, d$corr, d$horizon, d$book, drop = TRUE)
+  raw <- split(methods$raw, key(methods$raw))
+  dm <- do.call(rbind, lapply(setdiff(names(methods), "raw"), function(nm) {
+    rec <- split(methods[[nm]], key(methods[[nm]]))
+    do.call(rbind, lapply(names(raw), function(k) {
+      a <- raw[[k]][order(raw[[k]]$date), ]; b <- rec[[k]][order(rec[[k]]$date), ]
+      stopifnot(identical(a$date, b$date)); h <- a$horizon[1]
+      if (h > 1L) { i <- seq(1L, nrow(a), by = h); a <- a[i, ]; b <- b[i, ] }
+      sa <- fz0_loss(-a$realized, a$var975, a$es975); sb <- fz0_loss(-b$realized, b$var975, b$es975)
+      cmp <- dm_test(sb - sa, lag = if (h > 1L) 2L else 5L)
+      data.frame(method = nm, vol = a$vol[1], dist = a$dist[1], corr = a$corr[1], horizon = h, book = a$book[1],
+                 n = nrow(a), fz0_raw = mean(sa), fz0_recal = mean(sb), dm_t = cmp[["t"]], dm_p = cmp[["p_value"]])
+    }))
+  }))
+  dm$dm_p_holm <- ave(dm$dm_p, dm$method, dm$horizon, FUN = function(p) stats::p.adjust(p, "holm"))
+  sel <- function(m) m[m$vol == "hist250" & m$dist == "sln" & m$corr == "full" & m$horizon == 1L & m$book == "pay10",
+                       c("date", "factor")]
+  factors <- merge(setNames(sel(methods$scale), c("date", "scale")), setNames(sel(methods$conformal), c("date", "conformal")))
+  list(summary = summ, dm = dm, factors = factors, window = window, alt_window = alt_window,
+       dates = range(methods$raw$date), days = length(unique(methods$raw$date)))
+}
+
 args <- commandArgs(trailingOnly = TRUE)
 mode <- if (length(args) >= 1) args[1] else "gauss"
 options(width = 220)
@@ -101,4 +138,18 @@ if (mode == "gauss") {
   cat("\nPaired FZ0 Diebold-Mariano, t minus Gaussian (negative = t better):\n")
   print(result$dm, digits = 3, row.names = FALSE)
   cat("\nFitted nu:\n"); print(tapply(result$nu$nu, result$nu$vol, summary))
-} else stop("mode must be gauss or t")
+} else if (mode == "recal") {
+  result <- score_recal(readRDS(file.path(out_dir, "risk_backtest_raw.rds"))$pnl)
+  saveRDS(result, file.path(out_dir, "risk_recalibration.rds"))
+  s <- result$summary$all
+  cat(sprintf("%d forecast dates, %s to %s\n", result$days, result$dates[1], result$dates[2]))
+  print(do.call(rbind, lapply(split(s, interaction(s$method, s$horizon, drop = TRUE)), function(d) data.frame(
+    method = d$method[1], horizon = d$horizon[1], n = nrow(d), breach_lo = min(d$rate99), breach_mean = mean(d$rate99),
+    breach_hi = max(d$rate99), kupiec_rej = sum(d$kupiec_p < 0.05), christ_rej = sum(d$christ_p < 0.05),
+    es_z2 = median(d$es_z2), red = mean(d$red_share), fz0 = mean(d$fz0)))), digits = 3, row.names = FALSE)
+  dm <- result$dm
+  print(do.call(rbind, lapply(split(dm, interaction(dm$method, dm$horizon, drop = TRUE)), function(d) data.frame(
+    method = d$method[1], horizon = d$horizon[1], pairs = nrow(d), better = sum(d$fz0_recal < d$fz0_raw),
+    sig_better = sum(d$dm_t < 0 & d$dm_p_holm < 0.05), sig_worse = sum(d$dm_t > 0 & d$dm_p_holm < 0.05)))), row.names = FALSE)
+  print(summary(result$factors[, -1]))
+} else stop("mode must be gauss, t or recal")

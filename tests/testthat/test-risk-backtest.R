@@ -121,3 +121,23 @@ test_that("risk summary handles missing forecasts and measures coverage before t
   expect_equal(score$coverage, 550 / 600)
   expect_null(risk_backtest_summary(unavailable))
 })
+
+test_that("recalibration uses only past P&L and repairs a mis-scaled model", {
+  n <- 4000L; set.seed(9); y <- 2 * rnorm(n)                     # true sd 2, model says 1
+  es <- dnorm(qnorm(0.975)) / 0.025
+  d <- data.frame(date = as.Date("2000-01-01") + seq_len(n), vol = "hist250", dist = "n", corr = "full",
+                  horizon = 1L, book = "pay10", realized = y, var99 = qnorm(0.99), var975 = qnorm(0.975),
+                  es975 = es, var99_sub = qnorm(0.99), pit = pnorm(y), sd = 1)
+  for (m in c("scale", "conformal")) {
+    r <- risk_recalibrate(d, m, window = 500L)
+    expect_true(all(is.na(r$var99[1:500])) && all(!is.na(r$var99[501:n])))
+    e <- (-r$realized > r$var99)[501:n]
+    expect_gt(backtest_kupiec(e, 0.01)[["p_value"]], 0.01)       # raw model breaches about 12%
+    d2 <- d; d2$realized[2000] <- 100; r2 <- risk_recalibrate(d2, m, window = 500L)
+    expect_identical(r2$var99[1:2000], r$var99[1:2000])            # no look-ahead
+    if (m == "scale") expect_false(identical(r2$var99[2001], r$var99[2001]))
+  }
+  expect_equal(median(risk_recalibrate(d, "scale")$factor, na.rm = TRUE), 2, tolerance = 0.05)
+  h10 <- risk_recalibrate(transform(d, horizon = 10L), "scale", window = 500L)
+  expect_true(all(is.na(h10$var99[1:509])) && !is.na(h10$var99[510]))   # waits for 10-day P&L to be known
+})

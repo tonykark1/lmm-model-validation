@@ -25,6 +25,7 @@ apx <- opt("approximations.rds")       # Rebonato / HW2000 vs pooled MC (run_stu
 probe <- opt("probe_caplet_bias.rds")  # fresh-seed 3y caplet bias probe (run_studies.R caplet_probe)
 risk <- opt("risk_backtest.rds")
 risk_t <- opt("risk_backtest_t.rds")
+risk_rc <- opt("risk_recalibration.rds")   # score_risk_backtest.R recal
 rs <- opt("rfr_shift.rds")             # run_studies.R rfr_shift
 risk_periods <- c(pre2014 = "Pre-2014", neg2014_2021 = "2014–21", post2022 = "2022+")
 risk_books <- c(pay2 = "2y payer", pay5 = "5y payer", pay10 = "10y payer",
@@ -402,6 +403,55 @@ cat(sprintf("
 fig("09_risk_backtest_t.png")
 ```
 
+### Recalibrating the forecasts from their own errors
+
+The Gaussian forecasts breach too often, but the backtest alone does not say why. Either the whole forecast distribution is too narrow, or only its tail is too short. Two recalibrations separate the two. Each uses only P&L already known on the forecast day: the last 500 scorable days of the same variant and book, ending at least one horizon earlier.
+
+- **Width rescaled.** VaR, ES and the standard deviation are multiplied by the root mean square of realized P&L divided by the model's standard deviation. The model's shape is kept, and only its width changes.
+- **Conformal 99%.** VaR99 is multiplied by the split-conformal 99% quantile of past loss / VaR99: the ceiling(0.99 (n + 1))-th of n = 500 past ratios. If those ratios were exchangeable, this would guarantee at least 99% coverage. VaR97.5 and ES97.5 are multiplied by the same quantity at 97.5%.
+
+The study uses the shifted-lognormal and normal variants, 18 variants x 5 books per horizon, because they forecast every day and their windows have no gaps. All methods are scored on the same days, those with a full window. The simulated distributions were not stored, so PITs cannot be recomputed after rescaling and Berkowitz is not reported.
+
+```{r risk-recal, eval = !is.null(risk_rc), results = "asis"}
+s <- risk_rc$summary$all; dm <- risk_rc$dm
+ms <- c(raw = "Model as is", scale = "Width rescaled", conformal = "Conformal 99%")
+tab <- do.call(rbind, lapply(c(1L, 10L), function(h) do.call(rbind, lapply(names(ms), function(m) {
+  d <- s[s$method == m & s$horizon == h, ]; e <- dm[dm$method == m & dm$horizon == h, ]
+  data.frame(Days = h, Method = ms[[m]],
+             `99% VaR breach % (range)` = sprintf("%s (%s)", fmt(100 * mean(d$rate99)), paste(fmt(100 * range(d$rate99)), collapse = "–")),
+             `Kupiec rejects` = paste(sum(d$kupiec_p < 0.05), nrow(d), sep = "/"),
+             `Christoffersen rejects` = paste(sum(d$christ_p < 0.05), nrow(d), sep = "/"),
+             `Median ES Z2` = fmt(median(d$es_z2)), `Mean FZ0` = fmt(mean(d$fz0), 3),
+             `FZ0 vs model, Holm (better/worse)` = if (m == "raw") "" else
+               sprintf("%d / %d", sum(e$dm_t < 0 & e$dm_p_holm < 0.05), sum(e$dm_t > 0 & e$dm_p_holm < 0.05)),
+             check.names = FALSE)
+}))))
+cat(sprintf("Scored on %s forecast dates, %s through %s.\n\n", format(risk_rc$days, big.mark = ","), risk_rc$dates[1], risk_rc$dates[2]))
+print(knitr::kable(tab, row.names = FALSE, caption = "Same days and forecasts; 10-day rows use non-overlapping windows"))
+f <- risk_rc$factors; a1 <- s[s$method == "conformal_alt" & s$horizon == 1, ]; c1 <- s[s$method == "conformal" & s$horizon == 1, ]
+sc1 <- s[s$method == "scale" & s$horizon == 1, ]
+cat(sprintf("
+- **The width is about right; the tail is not.** For the 10y payer (250-day, shifted lognormal) the median width factor is %s, yet after rescaling %d of %d one-day forecasts still fail Kupiec. The conformal 99%% multiplier has median %s on the same book, so the model's 99%% VaR is about %s%% short even when its variance matches. That is a tail-shape error, consistent with the Student-t results above.
+- **Rescaling does fix a missing factor.** The worst raw forecasts, above 5%% breaches, are the two-factor (PCA) correlation on the butterfly: two factors cannot see curvature, so that variance is simply missing. There the width factor does the work, bringing them to %s%% at most.
+- **Conformal recalibration fixes breach frequency, not clustering.** Kupiec rejects %d of %d one-day forecasts after conformal recalibration, but Christoffersen still rejects %d: breaches still bunch together, because a 500-day window reacts slowly to a change in regime. A 250-day window halves that to %d, with %d Kupiec rejections.
+- **The ES gain is small.** The joint FZ0 score at 97.5%% improves significantly in %d of %d one-day pairs after a Holm correction and worsens in none. At ten days, with about %d non-overlapping observations, nothing is significant.
+- **Caveats.** Rate changes are not exchangeable, so the conformal coverage guarantee does not formally hold; the breach rates above are the evidence that it works. The window length is a tuning choice, and both 250 and 500 days are shown.
+
+",
+  fmt(median(f$scale)), sum(sc1$kupiec_p < 0.05), nrow(sc1), fmt(median(f$conformal)),
+  fmt(100 * (median(f$conformal) / median(f$scale) - 1), 0),
+  fmt(100 * max(sc1$rate99[sc1$corr == "pca2" & sc1$book == "fly2s5s10s"])),
+  sum(c1$kupiec_p < 0.05), nrow(c1), sum(c1$christ_p < 0.05), sum(a1$christ_p < 0.05), sum(a1$kupiec_p < 0.05),
+  sum(dm$method == "conformal" & dm$horizon == 1 & dm$dm_t < 0 & dm$dm_p_holm < 0.05), sum(dm$method == "conformal" & dm$horizon == 1),
+  round(median(s$n[s$horizon == 10]))))
+```
+
+For a validation team: a rolling conformal multiplier is a cheap, auditable overlay that brings breach counts to target, but it repairs the symptom. The multiplier itself is evidence that the model's tails are too thin, and it should be logged as a model limitation rather than hidden inside the VaR number.
+
+```{r risk-recal-figure, eval = !is.null(risk_rc)}
+fig("13_risk_recalibration.png")
+```
+
 ## 11. RFR forward market model (C)
 
 LIBOR has been replaced by overnight rates such as €STR and SOFR. A floating coupon is now the overnight rate compounded **in arrears** over the accrual period, so it is known only at the end of the period. The forward market model of Lyashenko and Mercurio (2019) extends the LMM to these rates. Forward *i* stays alive until its payment date, and its vol is multiplied by g<sub>i</sub>(t) = min(1, (T<sub>i</sub> − t)/δ<sub>i</sub>)<sup>+</sup>, which falls linearly to zero during accrual. In the package this is `lmm_simulate(rate = "rfr")` (terminal measure). The step variance uses the exact integral of g², and caplets are paid on the compounded rate at T<sub>i</sub>.
@@ -477,6 +527,7 @@ Rscript validation/run_risk_backtest.R gauss 20 20000 10  # ECB risk, 27 Gaussia
 Rscript validation/score_risk_backtest.R gauss 1370
 Rscript validation/run_risk_backtest.R t 20 20000         # Student-t shocks (~1 h on 20 cores)
 Rscript validation/score_risk_backtest.R t                # t vs Gaussian, FZ0 Diebold-Mariano
-Rscript validation/make_figures.R                         # all 12 figures (~4 min)
+Rscript validation/score_risk_backtest.R recal            # recalibrate from past errors (~1.5 min)
+Rscript validation/make_figures.R                         # all 13 figures (~4 min)
 cd validation && quarto render validation_report.qmd      # then move the HTML to docs/
 ```
