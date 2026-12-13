@@ -56,12 +56,12 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a roughly 20 bp gap that may reflect residual calibration differences and exercise approximation as well as model choice |
 | Same Bermudan, LMM with forward correlation estimated from ECB data (5 structures x 4 dates x 2 windows, all fitted to the same Europeans) | Prices span 147.9-151.6 bp, about 10% of the premium and far below the 20 bp HW1F-vs-LMM spread. One factor is 1.6 bp low against the full matrix, three components match it, and a fitted exponential is 0.9 bp high |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp, with a duality gap of 1.47 +/- 0.04 bp (20k x 2k nested paths) |
-| ECB euro curve risk, 27 Gaussian variants, Aug 2007 to Nov 2026 (4,925 days) | All 27 breach their 99% VaR on more than 1% of days, and the plain lognormal model cannot run in the 2014-2021 negative-rate years. Period breakdown in section 10 of the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) |
+| ECB euro curve risk, 27 Gaussian variants, Aug 2007 to Nov 2026 (4,925 days) | All 27 breach their one-day 99% VaR on more than 1% of days, and the plain lognormal model cannot run in the 2014-2021 negative-rate years. Period breakdown in section 10 of the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) |
 | €STR forward market model: RFR caplets vs Black with decayed variance and real €STR fixings 2019-2026 | MC within 1 SE. The unknown part of a compounded rate decays like (1-f)^1.86 (model 1.5, no-decay 0.5) |
 | Swaption scenario P&L, parallel / twist / butterfly shocks | Zero bump gives zero P&L, payer minus receiver P&L equals the forward swap's P&L to 1e-12, and small bumps match Black delta to 1e-6. Full revaluation sits above the delta estimate on both sides (gamma), +281 / -173 bp for a +/-100 bp parallel move |
 | Shifted LMM on the ECB curve of 9 Mar 2020 (all forwards -79 to -108 bp) | caplets match shifted Black (max z 1.5). Terminal and spot agree. Normal-vol round trip 1e-10 |
 | ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t. The t(5) model has a lower FZ0 score in all 20 pairs, significantly lower in 6 after a Holm correction for 20 tests (13 uncorrected) |
-| ECB euro curve risk, Gaussian forecasts recalibrated from their own past errors (500-day window, 90 variant-book pairs, 4,425 days) | Rescaling the width leaves 85/90 one-day forecasts failing Kupiec. A rolling conformal multiplier on the 99% VaR leaves 2/90. The variance is about right but the 99% quantile is about 12% short: a tail-shape error. Breaches still cluster (Christoffersen rejects 40/90) |
+| ECB euro curve risk, Gaussian forecasts recalibrated from their own past errors (500-day window, 90 variant-book pairs, 4,425 days) | Rescaling the width leaves 85/90 one-day forecasts failing Kupiec. A rolling conformal multiplier on the 99% VaR leaves 2/90. For the 10-year payer book the variance is about right but the 99% quantile is about 12% short: a tail-shape error. Breaches still cluster (Christoffersen rejects 40/90) |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
@@ -101,6 +101,8 @@ The regression fixture pins the signs of the 20 factor loadings used by the orig
 At the first quarterly accrual, a 125% strike and 20% instantaneous volatility can produce zero positive payoffs in 40,000 paths. A zero sample standard error is uninformative there. The test compares the deep out-of-the-money Black price against independent integration under the payment measure. The simulation tests use 110% for the first accrual and retain 125% for later accruals.
 
 ## Run it
+
+The package needs R 4.2 or later and only base R packages; the tests use testthat. The scripts also use yaml, knitr (report) and png (`validation/check_same.R`), and the report is rendered with Quarto. Run all commands from the repository root.
 
 ```sh
 R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz
