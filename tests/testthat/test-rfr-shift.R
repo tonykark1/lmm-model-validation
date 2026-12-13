@@ -46,7 +46,12 @@ test_that("RFR caplets match Black with the decayed variance, at every accrual p
   for (sch in c("pc", "gz")) {
     sim <- fm_sim(x, vol = rep(0.2, x$N), rate = "rfr", scheme = sch, seed = 3L)
     for (i in c(1L, 2L, 6L, 12L)) {                   # i = 1 starts accruing at time 0
-      for (K in x$F0[i] * c(0.8, 1, 1.25)) {
+      # First accrual has only 1/12 year of integrated variance time.
+      # At 1.25 F a 40k run can have no hits, making its sample SE zero.
+      # Exercise both tails at 1.10 F and 0.90 F here and check 1.25 F
+      # separately by quadrature under the payment measure below.
+      strikes <- if (i == 1L) c(0.8, 0.9, 1, 1.10) else c(0.8, 1, 1.25)
+      for (K in x$F0[i] * strikes) {
         mc <- price_caplet_mc(sim, i, K)
         expect_lt(abs(mc$price - price_caplet_black(sim, i, K, 0.2)), 3.5 * mc$se)
       }
@@ -97,4 +102,18 @@ test_that("normal vol -> shifted Black vol -> price -> normal vol round trip", {
     back <- implied_vol_bachelier(black_price(F + 0.02, F + 0.02, v, T), F, F, T)
     expect_equal(back, 0.0065, tolerance = 1e-10)
   }
+})
+
+test_that("first accrual deep OTM caplet agrees with independent payoff integration", {
+  x <- fm_inputs()
+  sim <- fm_sim(x, vol = rep(0.2, x$N), rate = "rfr", n_paths = 100L)
+  F <- x$F0[1]; d <- x$deltas[1]; K <- 1.25 * F
+  # Integral of squared linear decay from 0 to d equals d/3.
+  sdlog <- 0.2 * sqrt(d / 3)
+  z0 <- (log(K / F) + sdlog^2 / 2) / sdlog
+  expected <- d / (1 + d * F) * integrate(function(z)
+    (F * exp(sdlog * z - sdlog^2 / 2) - K) * dnorm(z),
+    z0, Inf, abs.tol = 1e-17, rel.tol = 1e-10)$value
+  expect_gt(expected, 0)
+  expect_lt(abs(price_caplet_black(sim, 1L, K, 0.2) / expected - 1), 1e-8)
 })

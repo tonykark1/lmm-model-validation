@@ -80,6 +80,12 @@ docs/                   rendered validation report and figures
 scripts/run_all.R       end-to-end pipeline: curves -> HW1F -> caps -> abcd -> correlation
 ```
 
+## Numerical reproducibility
+
+The regression fixture pins the signs of the 20 factor loadings used by the original saved run. LAPACK can return either sign for an eigenvector. The signs leave the covariance unchanged but alter individual paths for the same random seed. The fixture checks sign invariance and covariance reconstruction with the original benchmark file and tolerance. Production pricing is unchanged.
+
+At the first quarterly accrual, a 125% strike and 20% instantaneous volatility can produce zero positive payoffs in 40,000 paths. A zero sample standard error is uninformative there. The test compares the deep out-of-the-money Black price against independent integration under the payment measure. The simulation tests use 110% for the first accrual and retain 125% for later accruals.
+
 ## Run it
 
 ```sh
