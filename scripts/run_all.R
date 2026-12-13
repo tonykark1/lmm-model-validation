@@ -39,7 +39,7 @@ log_msg("Calibrating HW1F to ATM...")
 cal_hw <- calibrate_hw1f_atm(disc, valuation_date = val_date, quotes = atm, fixed_leg_dcc="30E/360", fixed_leg_freq="1Y", a_init=0.03, sigma_init=0.01)
 saveRDS(cal_hw, file="artifacts/hw1f_params.rds")
 
-# LMM calibration: caps -> vols (abcd + k_i), swaptions -> correlation (Rebonato)
+# LMM calibration: caps -> vols (abcd + k_i), swaptions -> correlation (Hull-White 2000 formula)
 log_msg("Stripping caplet vols and calibrating abcd...")
 tenor <- tenor_from_projection(proj3m$forwards, valuation_date = val_date)
 caps <- read.csv(cfg$cap_vols_csv)
@@ -49,7 +49,7 @@ k <- ifelse(is.na(abcd$k), 1, abcd$k)
 vol_fun <- lmm_abcd_vol_fun(abcd$par, tenor$T_fix, k)
 log_msg("abcd RMSE %.1f vol bp, k in [%.3f, %.3f]", abcd$rmse_bp, min(k), max(k))
 
-log_msg("Calibrating correlation decay to ATM swaptions via Rebonato...")
+log_msg("Calibrating correlation decay to ATM swaptions via the Hull-White (2000) formula...")
 grid <- swaption_grid_indices(tenor, tenor_years(atm$expiry), tenor_years(atm$tenor))
 grid <- merge(grid, data.frame(expiry = tenor_years(atm$expiry), tenor = tenor_years(atm$tenor), vol = atm$vol))
 skipped <- sum(is.na(grid$b)); grid <- grid[!is.na(grid$b), ]
