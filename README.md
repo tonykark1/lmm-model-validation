@@ -1,12 +1,26 @@
-# LMM model validation: a tested LIBOR / €STR market model in R
+# LIBOR market model validation in R
+
+The R package `rateslmm` fits a LIBOR market model and benchmarks Bermudan swaption prices against a Hull-White tree.
+
+## Check the cross-model results
+
+After [setup](#run-it), run `Rscript validation/run_studies.R cross_model 8` from the repository root. To inspect the saved run in R, use `str(readRDS("validation/results/cross_model.rds"))`.
+
+At correlation decay 0.10 the reference estimates are 170.24 bp for the tree and 149.73 bp for the market model. Compare the European residuals and exercise bounds before interpreting the spread.
 
 [![R-CMD-check](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml)
 
-An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark. **Every model is checked by an automated validation suite** and a reproducible [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html).
+See the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) for the automated checks.
 
-The project began as CQF-style coursework spread across ten snapshot folders. Consolidating them showed that the original LMM engine, the Rebonato approximation and the Bermudan pricer were wrong, and that their tests could not detect it. This repo is the rewritten, tested version. The list of what was wrong and how it was found is part of the deliverable (see [Issues found and fixed](#issues-found-and-fixed)).
+![Headline chart](Headline.png)
 
-**Short on time?** Read the [one-page summary](docs/summary.md): three findings, three figures.
+[Vector chart](Headline.pdf) · [Original evidence](https://github.com/tonykark1/lmm-model-validation/blob/96e90f673b0501957ceb9f49993bd33e7b822bac/validation/results/cross_model.rds) · [Method](https://github.com/tonykark1/lmm-model-validation/blob/96e90f673b0501957ceb9f49993bd33e7b822bac/R/validation_studies.R)
+
+Claude and Codex assisted throughout this study. Full author verification is pending.
+
+The original coursework tests missed errors in the LMM engine, the Rebonato approximation and the Bermudan pricer. [Issues found and fixed](#issues-found-and-fixed) describes how the errors came to light.
+
+Short on time? Read the [one-page summary](docs/summary.md): three findings, three figures.
 
 ## What it does
 
@@ -39,7 +53,7 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean. The gap is explained by frozen weights against an annual fixed leg |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
 | Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols). With a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
-| Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a 20 bp model-risk spread from mean reversion vs correlation, which the Europeans do not pin down |
+| Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a roughly 20 bp gap that may reflect residual calibration differences and exercise approximation as well as model choice |
 | Same Bermudan, LMM with forward correlation estimated from ECB data (5 structures x 4 dates x 2 windows, all fitted to the same Europeans) | Prices span 147.9-151.6 bp, about 10% of the premium and far below the 20 bp HW1F-vs-LMM spread. One factor is 1.6 bp low against the full matrix, three components match it, and a fitted exponential is 0.9 bp high |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp, with a duality gap of 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 | ECB euro curve risk, 27 Gaussian variants, Aug 2007 to Nov 2026 (4,925 days) | All 27 breach their 99% VaR on more than 1% of days, and the plain lognormal model cannot run in the 2014-2021 negative-rate years. Period breakdown in section 10 of the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) |
@@ -47,7 +61,7 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Swaption scenario P&L, parallel / twist / butterfly shocks | Zero bump gives zero P&L, payer minus receiver P&L equals the forward swap's P&L to 1e-12, and small bumps match Black delta to 1e-6. Full revaluation sits above the delta estimate on both sides (gamma), +281 / -173 bp for a +/-100 bp parallel move |
 | Shifted LMM on the ECB curve of 9 Mar 2020 (all forwards -79 to -108 bp) | caplets match shifted Black (max z 1.5). Terminal and spot agree. Normal-vol round trip 1e-10 |
 | ECB euro curve risk, Student-t vs Gaussian shocks (1-day 99% VaR, 20 variant-book pairs) | Mean breach rate 1.71% Gaussian, 1.15% t(5), 1.36% fitted-df t. The t(5) model has a lower FZ0 score in all 20 pairs, significantly lower in 6 after a Holm correction for 20 tests (13 uncorrected) |
-| ECB euro curve risk, Gaussian forecasts recalibrated from their own past errors (500-day window, 90 variant-book pairs, 4,425 days) | Rescaling the width leaves 85/90 one-day forecasts failing Kupiec; a rolling conformal multiplier on the 99% VaR leaves 2/90. The variance is about right but the 99% quantile is about 12% short: a tail-shape error. Breaches still cluster (Christoffersen rejects 40/90) |
+| ECB euro curve risk, Gaussian forecasts recalibrated from their own past errors (500-day window, 90 variant-book pairs, 4,425 days) | Rescaling the width leaves 85/90 one-day forecasts failing Kupiec. A rolling conformal multiplier on the 99% VaR leaves 2/90. The variance is about right but the 99% quantile is about 12% short: a tail-shape error. Breaches still cluster (Christoffersen rejects 40/90) |
 
 The tests check the checks. With the LMM drift sign flipped, as in the original code, the caplet and martingale tests fail by up to 22 standard errors:
 
@@ -73,7 +87,7 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 ```
 R/                      package source (curves_*, vol_*, lmm_*, hw1f, hw1f_tree, bermudan_lsm, hedge_backtest, validation_studies)
 man/                    help pages, generated from roxygen comments
-tests/testthat/         package regression tests; run with R CMD check --as-cran
+tests/testthat/         package regression tests. Run with R CMD check --as-cran
 inst/extdata/           synthetic / illustrative inputs and ECB AAA curve data, with SOURCE.md
 validation/             report source, study and backtest runners, figure script, saved results
 docs/                   rendered validation report and figures
@@ -107,24 +121,24 @@ cd validation && quarto render validation_report.qmd      # then move the HTML t
 The example runs all ECB forecasts at 20,000 paths. To reproduce the saved
 mixed-path study from an empty checkpoint directory, run the first 137 chunks
 at 200,000 paths with `RISK_MAX_CHUNKS=137`, then clear that variable and resume at
-20,000; the `1370` passed to the scorer marks those first forecast dates. Both runs use 10 forecast dates per chunk.
+20,000. The `1370` passed to the scorer marks those first forecast dates. Both runs use 10 forecast dates per chunk.
 
 ### Overnight reference run
 
-`Rscript validation/run_studies.R overnight 10` (1 h 47 min on 10 cores) reruns the studies at reference size; the report uses `validation/results/overnight.rds` when present. It showed:
+`Rscript validation/run_studies.R overnight 10` (1 h 47 min on 10 cores) reruns the studies at reference size. The report uses `validation/results/overnight.rds` when present. It showed:
 
-- **Time-step bias** is significant only at one step per period (Euler 4.2 SE, predictor-corrector 3.4 SE).
-- **An apparent 0.044 bp caplet bias** (z = -2.4 at 1M paths) was noise from shared seeds: a fresh-seed probe found all |z| < 0.7.
-- **The ~20 vol bp Rebonato gap** comes from frozen float-leg weights against an annual fixed leg; Hull-White (2000) with moving weights matches Monte Carlo (+0.5 vol bp mean). Report section 5 has the hypothesis table.
+- Time-step bias is significant only at one step per period (Euler 4.2 SE, predictor-corrector 3.4 SE).
+- An apparent 0.044 bp caplet bias (z = -2.4 at 1M paths) was noise from shared seeds: a fresh-seed probe found all |z| < 0.7.
+- The ~20 vol bp Rebonato gap comes from frozen float-leg weights against an annual fixed leg. Hull-White (2000) with moving weights matches Monte Carlo (+0.5 vol bp mean). Report section 5 has the hypothesis table.
 
 ## Limitations
 
-- **Single-curve LMM.** Bonds come from simulated forwards. The OIS-projection basis is not modelled.
-- **Shift and RFR.** The displacement is set by hand (no market smiles to calibrate it). The RFR model runs under the terminal measure only.
-- **No smile.** Cap stripping ignores the smile, and the Rebonato weights are frozen.
-- **Data.** Pricing and calibration inputs are synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit (Hull-White 2000) leaves 249 vol bp RMSE, and the pipeline reports it.
-- **Real-data risk.** The ECB AAA government curve proxies for swap curves. Risk forecasts use the terminal-measure drift.
-- **Schedules** are unadjusted, and the curve is anchored at spot.
+- Single-curve LMM. Bonds come from simulated forwards. The OIS-projection basis is not modelled.
+- Shift and RFR. The displacement is set by hand (no market smiles to calibrate it). The RFR model runs under the terminal measure only.
+- No smile. Cap stripping ignores the smile, and the Rebonato weights are frozen.
+- Data. Pricing and calibration inputs are synthetic or illustrative ([SOURCE.md](inst/extdata/SOURCE.md)). The illustrative cap and swaption sets are not jointly consistent, so the correlation fit (Hull-White 2000) leaves 249 vol bp RMSE, and the pipeline reports it.
+- Real-data risk. The ECB AAA government curve proxies for swap curves. Risk forecasts use the terminal-measure drift.
+- Schedules are unadjusted, and the curve is anchored at spot.
 
 ## License
 
