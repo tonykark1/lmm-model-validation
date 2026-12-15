@@ -4,6 +4,18 @@ An R package (`rateslmm`) that builds multi-curve discount and projection curves
 
 [![R-CMD-check](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml) [![coverage](https://img.shields.io/badge/coverage-83%25-brightgreen)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/test-coverage.yaml) [![release](https://img.shields.io/badge/release-v0.1.0-blue)](NEWS.md)
 
+## Model card
+
+| | |
+|---|---|
+| **Purpose** | Price and risk-manage vanilla and Bermudan swaptions with a LIBOR/forward market model, and validate it against analytic results, a Hull-White 1F benchmark, QuantLib and 19 years of ECB curve data |
+| **Intended use** | Research, teaching and model-validation practice: challenger model, benchmark studies, backtests |
+| **Out of scope** | Production pricing or hedging, smile-dependent products, multi-curve basis risk, anything that needs market-calibrated vols |
+| **Data** | Synthetic or illustrative curves and vols for pricing; ECB AAA Svensson curves (2004-2026) and €STR fixings (2019-2026) for the risk and RFR studies ([SOURCE.md](inst/extdata/SOURCE.md)) |
+| **Key assumptions** | Single-curve LMM with OIS discounting, lognormal or displaced-lognormal forwards, abcd vol with exponential or estimated correlation, Longstaff-Schwartz exercise |
+| **Known weaknesses** | No smile; displacement set by hand; vols not market-calibrated (correlation fit RMSE 249 vol bp); 20 bp HW1F-vs-LMM Bermudan model risk; Gaussian VaR too thin in the tails ([findings](#validation-findings)) |
+| **Headline checks** | Martingale tests pass under 2 measures and 2 schemes; Bermudan duality gap 1.5 bp; HW1F prices match QuantLib to 0.0001 bp (Jamshidian) and 0.02 bp (Bermudan tree); 420 tests and 83% line coverage on every push |
+
 **Headline result.** Hull-White 1F and the LMM, both calibrated to the same co-terminal European swaptions (they agree to within 4.5 bp), price the same 5y Bermudan 20 bp apart: 170.2 bp against 149.7 bp. With forward correlation estimated from ECB data the LMM moves by only 3.7 bp, so the gap is mainly the choice of model, not its inputs.
 
 ![Headline chart](Headline.png)
@@ -84,6 +96,7 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Monte Carlo error vs paths, 1k to 1M paths | slope -0.496 (theory -0.5). Antithetics cut variance 1.36-1.47x |
 | Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean. The gap is explained by frozen weights against an annual fixed leg |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
+| Independent cross-check with QuantLib 1.44: same curve, (a, sigma), strike and 5y Bermudan ([script](validation/quantlib_crosscheck.py), [results](validation/results/quantlib_crosscheck.csv)) | Jamshidian Europeans agree to 0.0001 bp. The Bermudan agrees to 0.02 bp (QuantLib tree) and 0.07 bp (QuantLib finite differences) once our tree uses 256 steps a quarter; the 32-step tree in the report is 0.4 bp high |
 | Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols). With a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
 | Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp. The Europeans agree within 4.5 bp and the LMM bounds are 1.6 bp apart, so most of the 20 bp is model risk: mean reversion vs correlation, which the Europeans do not pin down |
 | Same Bermudan, LMM with forward correlation estimated from ECB data (5 structures x 4 dates x 2 windows, all fitted to the same Europeans) | Prices span 147.9-151.6 bp, about 10% of the premium and far below the 20 bp HW1F-vs-LMM spread. One factor is 1.6 bp low against the full matrix, three components match it, and a fitted exponential is 0.9 bp high |
@@ -122,6 +135,7 @@ Findings are written up as a model-validation team would. **Severity**: High = p
 | F11 | Model risk | HW1F and LMM fitted to the same Europeans price the Bermudan 20 bp apart | Medium | Open, disclosed | Report section 9; correlation estimated from data moves the LMM only 3.7 bp |
 | F12 | Market risk | Gaussian one-day 99% VaR on the ECB curve breaches too often (mean 1.71%) and breaches cluster | Medium | Mitigated | Student-t shocks 1.15%; conformal recalibration passes Kupiec in 88/90; clustering remains (report section 10) |
 | F13 | Calibration data | Illustrative cap and swaption sets are not jointly consistent (correlation fit RMSE 249 vol bp) | Medium | Open, data | The pipeline reports the RMSE; no free market vols exist |
+| F14 | HW1F tree | At 32 steps a quarter the tree overprices the Bermudan by 0.4 bp against QuantLib (0.2% of the price) | Low | Open, accepted | Converges to QuantLib at 256 steps a quarter; negligible against the 20 bp model gap ([cross-check](validation/results/quantlib_crosscheck.csv)) |
 
 ## Layout
 
@@ -155,6 +169,7 @@ Rscript validation/score_risk_backtest.R gauss 1370
 Rscript validation/run_risk_backtest.R t 20 20000         # Student-t shocks (~1 h on 20 cores)
 Rscript validation/score_risk_backtest.R t                # t vs Gaussian, FZ0 Diebold-Mariano
 Rscript validation/score_risk_backtest.R recal            # recalibrate from past errors (~1.5 min)
+Rscript validation/quantlib_inputs.R && python validation/quantlib_crosscheck.py   # QuantLib cross-check (pip install QuantLib)
 Rscript validation/make_figures.R                         # all 14 figures (~4 min)
 cd validation && quarto render validation_report.qmd      # then move the HTML to docs/
 ```

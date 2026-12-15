@@ -1,3 +1,10 @@
+# rateslmm (development version)
+
+* Independent cross-check of the Hull-White 1F prices with QuantLib 1.44
+  (`validation/quantlib_crosscheck.py`): Europeans agree to 0.0001 bp, the Bermudan to 0.02 bp
+  with a 256-step tree. The 32-step tree in the report is 0.4 bp high (finding F14).
+* Model card at the top of the README.
+
 # rateslmm 0.1.0 (2026-12-15)
 
 First public release. The package was rebuilt from ten coursework snapshots: the original

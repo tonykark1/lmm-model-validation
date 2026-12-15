@@ -1,0 +1,13 @@
+product,expiry,quantlib_engine,rateslmm_bp,quantlib_bp,diff_bp
+european,1.25,jamshidian,99.0217,99.0218,-0.0000
+european,1.25,tree,99.1354,99.0882,+0.0473
+european,2.25,jamshidian,112.0927,112.0927,+0.0000
+european,2.25,tree,112.2058,112.1930,+0.0129
+european,3.25,jamshidian,100.2252,100.2252,+0.0000
+european,3.25,tree,100.4720,100.3007,+0.1713
+european,4.25,jamshidian,64.5466,64.5466,+0.0000
+european,4.25,tree,64.7154,64.5805,+0.1349
+bermudan,1.25,tree,170.2399,169.8554,+0.3845
+bermudan_fine_tree,1.25,tree,169.8788,169.8554,+0.0235
+bermudan,1.25,finite_difference,170.2399,169.8104,+0.4295
+bermudan_fine_tree,1.25,finite_difference,169.8788,169.8104,+0.0684
