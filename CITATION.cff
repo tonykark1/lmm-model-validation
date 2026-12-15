@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "rateslmm: LIBOR market model validation in R"
+authors:
+  - family-names: Karkantzelis
+    given-names: Antonios
+version: 0.1.0
+date-released: 2026-12-15
+license: MIT
+repository-code: "https://github.com/tonykark1/lmm-model-validation"
+url: "https://tonykark1.github.io/lmm-model-validation/validation_report.html"
+keywords:
+  - libor market model
+  - interest rates
+  - model validation
+  - monte carlo
+  - bermudan swaption
+  - risk management

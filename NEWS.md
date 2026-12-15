@@ -1,0 +1,30 @@
+# rateslmm 0.1.0 (2026-12-15)
+
+First public release. The package was rebuilt from ten coursework snapshots: the original
+LMM engine, the Rebonato approximation and the Bermudan pricer were wrong, and their tests could
+not tell. See "Validation findings" in the README for the full list with severities.
+
+## Pricing and calibration
+* OIS bootstrap with exact repricing, and 3M/6M projection curves with OIS discounting.
+* LMM engine rewritten: correct terminal- and spot-measure drifts, eigen factor loadings with PCA
+  reduction, every fixing on the time grid, and numeraire-deflated payoffs.
+* Euler, predictor-corrector and Glasserman-Zhao (arbitrage-free) stepping; antithetic variates.
+* abcd vols with per-forward k_i, caplet stripping, and correlation calibrated to swaptions with
+  the Hull-White (2000) formula (corrected Rebonato formula optional).
+* Bermudan swaptions by Longstaff-Schwartz, with an out-of-sample lower bound and an
+  Andersen-Broadie upper bound; Hull-White 1F Jamshidian pricing, calibration and trinomial tree.
+* Forward market model for compounded overnight rates (€STR/SOFR) and displaced diffusion for
+  negative rates.
+
+## Validation studies
+* Martingale and measure-equivalence tests; Monte Carlo convergence, coverage and time-step bias.
+* Rebonato vs Hull-White (2000) vs Monte Carlo swaption vols, with the source of the 20 vol bp gap.
+* Swaption delta-hedge backtest and scenario P&L by full revaluation.
+* Cross-model Bermudan (HW1F tree vs LMM) and correlation model risk from ECB-estimated correlation.
+* 19-year VaR/ES backtest on the ECB AAA curve: Gaussian vs Student-t shocks, recalibration from
+  past errors, and Kupiec, Christoffersen, Basel, Acerbi-Szekely, Berkowitz and FZ0 scoring.
+
+## Engineering
+* R CMD check --as-cran on every push; 420 tests, including golden results that pin every number
+  and stay stable across BLAS/LAPACK builds.
+* Reproducible Quarto validation report published with GitHub Pages.

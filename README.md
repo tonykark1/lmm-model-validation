@@ -2,7 +2,7 @@
 
 An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark, and runs a 19-year risk backtest on real ECB curves. Every model is checked by an automated test suite (420 tests, R CMD check on every push) and a reproducible [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html).
 
-[![R-CMD-check](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml)
+[![R-CMD-check](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml) [![coverage](https://img.shields.io/badge/coverage-83%25-brightgreen)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/test-coverage.yaml) [![release](https://img.shields.io/badge/release-v0.1.0-blue)](NEWS.md)
 
 **Headline result.** Hull-White 1F and the LMM, both calibrated to the same co-terminal European swaptions (they agree to within 4.5 bp), price the same 5y Bermudan 20 bp apart: 170.2 bp against 149.7 bp. With forward correlation estimated from ECB data the LMM moves by only 3.7 bp, so the gap is mainly the choice of model, not its inputs.
 
@@ -12,7 +12,45 @@ An R package (`rateslmm`) that builds multi-curve discount and projection curves
 
 Built with AI coding assistants (Claude, Codex). Every result is reproducible from the scripts in this repo and checked by CI on each push.
 
-The original coursework tests missed errors in the LMM engine, the Rebonato approximation and the Bermudan pricer. [Issues found and fixed](#issues-found-and-fixed) describes how the errors came to light.
+## Quick start
+
+Install (see [Run it](#run-it)), then, in about 7 seconds:
+
+```r
+library(rateslmm)
+ext <- function(f) read.csv(system.file("extdata", f, package = "rateslmm"))
+val <- as.Date("2025-01-02")
+
+# 1. Curves: OIS discounting, 3M projection
+ois  <- ois_bootstrap(ext("ois_example.csv"), val)
+proj <- projection_curve_bootstrap(ois, val, float_freq = "3M",
+                                   deposits = ext("deposits_3m.csv"), swaps = ext("swaps_3m.csv"))
+tn   <- tenor_from_projection(proj$forwards, val)
+
+# 2. Vols: strip caplets from cap quotes, fit abcd with per-forward k_i
+cal <- calibrate_abcd(tn$T_fix, strip_caplet_vols(tn, ois$interpolate(tn$ends), ext("cap_vols_illustrative.csv"))$vol)
+round(c(cal$par, rmse_bp = cal$rmse_bp), 4)   # abcd shape; k_i then fits each caplet exactly
+#>      a       b       c       d rmse_bp
+#> 0.0340  0.3623  1.4537  0.1262 60.0158
+
+# 3. LMM Monte Carlo: an ATM caplet against Black with the same integrated vol
+fx  <- study_fixture()                  # 5y annual tenor structure used in the report
+sim <- lmm_simulate(fx$F0, fx$deltas, fx$T_fix, fx$T_pay, vol = fx$vol, beta = 0.1,
+                    n_paths = 20000L, antithetic = TRUE, P0_fix1 = fx$P0_fix1, seed = 1L)
+i <- 12L; K <- sim$F0[i]
+v <- sqrt(integrate(function(t) sapply(t, function(u) fx$vol(u)[i]^2), 0, fx$T_fix[i])$value / fx$T_fix[i])
+mc <- price_caplet_mc(sim, i, K)
+c(mc = mc$price, se = mc$se, black = price_caplet_black(sim, i, K, v)) * 1e4   # bp of notional
+#>      mc      se   black
+#> 11.1089  0.1307 11.2437
+
+# 4. Bermudan payer swaption by Longstaff-Schwartz, exercisable at 4 dates
+unlist(price_bermudan_lsm(sim, c(5L, 9L, 13L, 17L), 20L, 0.031, m = 4L)[c("price", "se")]) * 1e4
+#>    price       se
+#> 157.8127   0.9293
+```
+
+The original coursework tests missed errors in the LMM engine, the Rebonato approximation and the Bermudan pricer. [Validation findings](#validation-findings) rates each one by severity and links the test that now catches it.
 
 Short on time? Read the [one-page summary](docs/summary.md): three findings, three figures.
 
@@ -63,18 +101,27 @@ The tests check the checks. With the LMM drift sign flipped, as in the original 
 
 More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png), [scenario P&L](docs/figures/12_scenario_pnl.png), [recalibrated risk forecasts](docs/figures/13_risk_recalibration.png), [correlation model risk](docs/figures/14_corr_model_risk.png).
 
-## Issues found and fixed
+## Validation findings
 
-| Area | Original behaviour | Fix |
-|---|---|---|
-| OIS bootstrap | Coupons between pillars priced on a half-built curve, with quotes off by up to 2e-5 | Root-solve each pillar on the final interpolated curve |
-| Projection bootstrap | Could not run (Date class lost in a loop), with sawtooth forwards | One flat forward per pillar segment, solved exactly |
-| LMM drift | Sum over j >= i with a + sign: no valid measure | Correct terminal and spot drifts |
-| LMM correlation | Transposed Cholesky sub-block gave the wrong covariance | Eigen factor loadings with unit diagonal |
-| LMM fixings | Recorded only if the time grid hit the date, so most were empty | Every fixing date is a grid point |
-| Swaptions | Each forward taken at its own fixing, with deterministic discounting under a stochastic measure | Forwards at expiry and numeraire deflation |
-| Rebonato | Normal instead of Black variance, wrong weights, and a circular test | Corrected formula, tested against identities and Monte Carlo |
-| Bermudan | One snapshot returned the European price to make a failing test pass | LSM policy, out-of-sample lower bound, dual upper bound |
+**Scope and intended use.** Pricing and risk of vanilla and Bermudan swaptions in a single-curve LMM with OIS discounting, for research and model-validation practice. It is not a production pricing library. Inputs are illustrative except the ECB and €STR data (see [Limitations](#limitations)).
+
+Findings are written up as a model-validation team would. **Severity**: High = prices or risk wrong by more than noise; Medium = wrong in some cases or not usable; Low = cosmetic. **Status**: Fixed (a test fails on the old behaviour), Mitigated (the default avoids it and the residual is measured), or Open (accepted and disclosed).
+
+| ID | Area | Finding | Severity | Status | Evidence |
+|---|---|---|---|---|---|
+| F1 | LMM drift | Drift summed over j >= i with a + sign, which matches no valid measure | High | Fixed | `test-lmm-martingale.R`; with the old sign the caplet checks fail by up to 22 SE (report section 2) |
+| F2 | LMM correlation | Transposed Cholesky sub-block gave the wrong shock covariance | High | Fixed | `test-lmm-core.R` (factor loadings, caplets vs Black) |
+| F3 | LMM fixings | Forwards recorded only if the time grid hit the fixing date, so most were empty | High | Fixed | `test-lmm-core.R` (no NA fixings) |
+| F4 | Swaptions | Each forward taken at its own fixing, deterministic discounting under a stochastic measure | High | Fixed | `test-lmm-martingale.R` (terminal and spot measures agree) |
+| F5 | Rebonato | Normal instead of Black variance, wrong weights, and a test that built its target with the function under test | High | Fixed | `test-lmm-mapping.R` (identities, Monte Carlo, known-beta recovery) |
+| F6 | Bermudan | One snapshot returned the European price to make a failing test pass | High | Fixed | `test-bermudan-lsm.R` (>= every European, dual upper bound) |
+| F7 | OIS bootstrap | Coupons between pillars priced on a half-built curve, quotes off by up to 2e-5 | Medium | Fixed | `test-bootstrap-ois.R` (reprices to < 1e-6 bp) |
+| F8 | Projection bootstrap | Could not run (Date class lost in a loop), with sawtooth forwards | Medium | Fixed | `test-projection-curve.R` |
+| F9 | Rebonato approximation | Frozen float-leg weights against an annual fixed leg bias swaption vols by -20 vol bp | Medium | Mitigated | Hull-White (2000) is the default (+0.5 vol bp); report section 5 |
+| F10 | Time stepping | One step per period biases a 1y caplet by 4 SE (Euler) | Low | Mitigated | Bias within noise from 2 steps per period; report section 4 |
+| F11 | Model risk | HW1F and LMM fitted to the same Europeans price the Bermudan 20 bp apart | Medium | Open, disclosed | Report section 9; correlation estimated from data moves the LMM only 3.7 bp |
+| F12 | Market risk | Gaussian one-day 99% VaR on the ECB curve breaches too often (mean 1.71%) and breaches cluster | Medium | Mitigated | Student-t shocks 1.15%; conformal recalibration passes Kupiec in 88/90; clustering remains (report section 10) |
+| F13 | Calibration data | Illustrative cap and swaption sets are not jointly consistent (correlation fit RMSE 249 vol bp) | Medium | Open, data | The pipeline reports the RMSE; no free market vols exist |
 
 ## Layout
 

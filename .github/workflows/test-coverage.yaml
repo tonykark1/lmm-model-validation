@@ -1,0 +1,35 @@
+name: test-coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-coverage:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::covr
+          needs: coverage
+      - name: Line coverage of R/ by the test suite
+        shell: Rscript {0}
+        run: |
+          cv <- covr::package_coverage(quiet = FALSE)
+          pct <- covr::percent_coverage(cv)
+          by_file <- covr::tally_coverage(cv, "line")
+          by_file <- aggregate(value > 0 ~ filename, by_file, mean)
+          names(by_file) <- c("file", "covered")
+          lines <- c(sprintf("## Test coverage: %.1f%%", pct), "", "| file | lines covered |", "|---|---|",
+                     sprintf("| %s | %.0f%% |", by_file$file, 100 * by_file$covered))
+          cat(lines, sep = "\n", file = Sys.getenv("GITHUB_STEP_SUMMARY"), append = TRUE)
+          print(cv)
+          floor_pct <- 80L    # measured 83.2% on 2026-12-15; only the network-only rfr_data.R is untested
+          if (pct < floor_pct) stop(sprintf("coverage %.1f%% fell below %d%%", pct, floor_pct))
