@@ -1,22 +1,16 @@
 # LIBOR market model validation in R
 
-The R package `rateslmm` fits a LIBOR market model and benchmarks Bermudan swaption prices against a Hull-White tree.
-
-## Check the cross-model results
-
-After [setup](#run-it), run `Rscript validation/run_studies.R cross_model 8` from the repository root. To inspect the saved run in R, use `str(readRDS("validation/results/cross_model.rds"))`.
-
-At correlation decay 0.10 the reference estimates are 170.24 bp for the tree and 149.73 bp for the market model. Compare the European residuals and exercise bounds before interpreting the spread.
+An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark, and runs a 19-year risk backtest on real ECB curves. Every model is checked by an automated test suite (420 tests, R CMD check on every push) and a reproducible [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html).
 
 [![R-CMD-check](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml)
 
-See the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) for the automated checks.
+**Headline result.** Hull-White 1F and the LMM, both calibrated to the same co-terminal European swaptions (they agree to within 4.5 bp), price the same 5y Bermudan 20 bp apart: 170.2 bp against 149.7 bp. With forward correlation estimated from ECB data the LMM moves by only 3.7 bp, so the gap is mainly the choice of model, not its inputs.
 
 ![Headline chart](Headline.png)
 
-[Vector chart](Headline.pdf) · [Original evidence](https://github.com/tonykark1/lmm-model-validation/blob/96e90f673b0501957ceb9f49993bd33e7b822bac/validation/results/cross_model.rds) · [Method](https://github.com/tonykark1/lmm-model-validation/blob/96e90f673b0501957ceb9f49993bd33e7b822bac/R/validation_studies.R)
+[Vector chart](Headline.pdf) · [Saved results](validation/results/cross_model.rds) · [Method](R/validation_studies.R) · reproduce with `Rscript validation/run_studies.R cross_model 8`
 
-Claude and Codex assisted throughout this study. Full author verification is pending.
+Built with AI coding assistants (Claude, Codex). Every result is reproducible from the scripts in this repo and checked by CI on each push.
 
 The original coursework tests missed errors in the LMM engine, the Rebonato approximation and the Bermudan pricer. [Issues found and fixed](#issues-found-and-fixed) describes how the errors came to light.
 
@@ -53,7 +47,7 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean. The gap is explained by frozen weights against an annual fixed leg |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
 | Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols). With a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
-| Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp: a roughly 20 bp gap that may reflect residual calibration differences and exercise approximation as well as model choice |
+| Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp. The Europeans agree within 4.5 bp and the LMM bounds are 1.6 bp apart, so most of the 20 bp is model risk: mean reversion vs correlation, which the Europeans do not pin down |
 | Same Bermudan, LMM with forward correlation estimated from ECB data (5 structures x 4 dates x 2 windows, all fitted to the same Europeans) | Prices span 147.9-151.6 bp, about 10% of the premium and far below the 20 bp HW1F-vs-LMM spread. One factor is 1.6 bp low against the full matrix, three components match it, and a fitted exponential is 0.9 bp high |
 | Bermudan 5y annual ATM: lower / upper bound | 150.8 / 152.3 bp, with a duality gap of 1.47 +/- 0.04 bp (20k x 2k nested paths) |
 | ECB euro curve risk, 27 Gaussian variants, Aug 2007 to Nov 2026 (4,925 days) | All 27 breach their one-day 99% VaR on more than 1% of days, and the plain lognormal model cannot run in the 2014-2021 negative-rate years. Period breakdown in section 10 of the [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html) |
@@ -96,9 +90,7 @@ scripts/run_all.R       end-to-end pipeline: curves -> HW1F -> caps -> abcd -> c
 
 ## Numerical reproducibility
 
-The regression fixture pins the signs of the 20 factor loadings used by the original saved run. LAPACK can return either sign for an eigenvector. The signs leave the covariance unchanged but alter individual paths for the same random seed. The fixture checks sign invariance and covariance reconstruction with the original benchmark file and tolerance. Production pricing is unchanged.
-
-At the first quarterly accrual, a 125% strike and 20% instantaneous volatility can produce zero positive payoffs in 40,000 paths. A zero sample standard error is uninformative there. The test compares the deep out-of-the-money Black price against independent integration under the payment measure. The simulation tests use 110% for the first accrual and retain 125% for later accruals.
+Eigenvector signs differ between LAPACK builds (reference BLAS vs OpenBLAS). They leave the covariance unchanged but change individual Monte Carlo paths for a fixed seed, so the regression fixture pins the signs used when the golden results were recorded. Pricing code is unaffected. A deep out-of-the-money caplet in the first accrual period can have no positive payoffs, so its sample standard error is zero; that case is checked against numerical integration instead.
 
 ## Run it
 

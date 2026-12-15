@@ -42,7 +42,7 @@ sci <- function(x) formatC(x, format = "e", digits = 1)
 
 ## Summary
 
-This report validates an R package for interest-rate modelling. It was built by consolidating ten coursework snapshots, and in that process the original LMM engine, the Rebonato approximation and the Bermudan pricer were found to be wrong and were rewritten. Every number below is produced by code in the repository. The study results come from **`r basename(res_file)`** (size *`r res$meta$size`*, `r res$meta$cores` cores).
+This report validates an R package for interest-rate modelling. It was built by consolidating ten coursework snapshots, and in that process the original LMM engine, the Rebonato approximation and the Bermudan pricer were found to be wrong and were rewritten. Every number below is produced by code in the repository. The study results come from **`r basename(res_file)`** (the *`r res$meta$size`* reference run, `r res$meta$cores` cores).
 
 ```{r scoreboard}
 q <- ext("ois_example.csv")
