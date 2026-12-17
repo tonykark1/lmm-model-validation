@@ -11,10 +11,10 @@ An R package (`rateslmm`) that builds multi-curve discount and projection curves
 | **Purpose** | Price and risk-manage vanilla and Bermudan swaptions with a LIBOR/forward market model, and validate it against analytic results, a Hull-White 1F benchmark, QuantLib and 19 years of ECB curve data |
 | **Intended use** | Research, teaching and model-validation practice: challenger model, benchmark studies, backtests |
 | **Out of scope** | Production pricing or hedging, smile-dependent products, multi-curve basis risk, anything that needs market-calibrated vols |
-| **Data** | Synthetic or illustrative curves and vols for pricing; ECB AAA Svensson curves (2004-2026) and €STR fixings (2019-2026) for the risk and RFR studies ([SOURCE.md](inst/extdata/SOURCE.md)) |
+| **Data** | Synthetic or illustrative curves and vols for pricing. ECB AAA Svensson curves (2004-2026) and €STR fixings (2019-2026) for the risk and RFR studies ([SOURCE.md](inst/extdata/SOURCE.md)) |
 | **Key assumptions** | Single-curve LMM with OIS discounting, lognormal or displaced-lognormal forwards, abcd vol with exponential or estimated correlation, Longstaff-Schwartz exercise |
-| **Known weaknesses** | No smile; displacement set by hand; vols not market-calibrated (correlation fit RMSE 249 vol bp); 20 bp HW1F-vs-LMM Bermudan model risk; Gaussian VaR too thin in the tails ([findings](#validation-findings)) |
-| **Headline checks** | Martingale tests pass under 2 measures and 2 schemes; Bermudan duality gap 1.5 bp; HW1F prices match QuantLib to 0.0001 bp (Jamshidian) and 0.02 bp (Bermudan tree); 420 tests and 83% line coverage on every push |
+| **Known weaknesses** | No smile, displacement set by hand, vols not market-calibrated (correlation fit RMSE 249 vol bp), 20 bp HW1F-vs-LMM Bermudan model risk, Gaussian VaR too thin in the tails ([findings](#validation-findings)) |
+| **Headline checks** | Martingale tests pass under 2 measures and 2 schemes. Bermudan duality gap 1.5 bp. HW1F prices match QuantLib to 0.0001 bp (Jamshidian) and 0.02 bp (Bermudan tree). 420 tests and 83% line coverage on every push |
 
 **Headline result.** Hull-White 1F and the LMM, both calibrated to the same co-terminal European swaptions (they agree to within 4.5 bp), price the same 5y Bermudan 20 bp apart: 170.2 bp against 149.7 bp. With forward correlation estimated from ECB data the LMM moves by only 3.7 bp, so the gap is mainly the choice of model, not its inputs.
 
@@ -96,7 +96,7 @@ Because the same engine prices the rates that replaced it. With `rate = "rfr"` t
 | Monte Carlo error vs paths, 1k to 1M paths | slope -0.496 (theory -0.5). Antithetics cut variance 1.36-1.47x |
 | Rebonato / Hull-White (2000) swaption vols vs Monte Carlo (4M paths per cell) | Rebonato -20.2 vol bp, HW2000 +0.5 vol bp mean. The gap is explained by frozen weights against an annual fixed leg |
 | HW1F Jamshidian vs direct Gaussian integration | 1e-8 |
-| Independent cross-check with QuantLib 1.44: same curve, (a, sigma), strike and 5y Bermudan ([script](validation/quantlib_crosscheck.py), [results](validation/results/quantlib_crosscheck.csv)) | Jamshidian Europeans agree to 0.0001 bp. The Bermudan agrees to 0.02 bp (QuantLib tree) and 0.07 bp (QuantLib finite differences) once our tree uses 256 steps a quarter; the 32-step tree in the report is 0.4 bp high |
+| Independent cross-check with QuantLib 1.44: same curve, (a, sigma), strike and 5y Bermudan ([script](validation/quantlib_crosscheck.py), [results](validation/results/quantlib_crosscheck.csv)) | Jamshidian Europeans agree to 0.0001 bp. The Bermudan agrees to 0.02 bp (QuantLib tree) and 0.07 bp (QuantLib finite differences) once our tree uses 256 steps a quarter. The 32-step tree in the report is 0.4 bp high |
 | Delta hedge of a 2y x 3y swaption, 2 to 512 rebalances (200k paths) | error falls with slope -0.47 to a 3.6 bp floor (5 bp with humped vols). With a vol 3 pts off, mean P&L = vega x error (14.4 bp) and its sign holds on 99-100% of paths |
 | Same Bermudan, HW1F tree vs LMM, both fitted to the same co-terminal Europeans (max European 112 bp in both) | HW1F 170 bp vs LMM 150 bp. The Europeans agree within 4.5 bp and the LMM bounds are 1.6 bp apart, so most of the 20 bp is model risk: mean reversion vs correlation, which the Europeans do not pin down |
 | Same Bermudan, LMM with forward correlation estimated from ECB data (5 structures x 4 dates x 2 windows, all fitted to the same Europeans) | Prices span 147.9-151.6 bp, about 10% of the premium and far below the 20 bp HW1F-vs-LMM spread. One factor is 1.6 bp low against the full matrix, three components match it, and a fitted exponential is 0.9 bp high |
@@ -118,11 +118,11 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 
 **Scope and intended use.** Pricing and risk of vanilla and Bermudan swaptions in a single-curve LMM with OIS discounting, for research and model-validation practice. It is not a production pricing library. Inputs are illustrative except the ECB and €STR data (see [Limitations](#limitations)).
 
-Findings are written up as a model-validation team would. **Severity**: High = prices or risk wrong by more than noise; Medium = wrong in some cases or not usable; Low = cosmetic. **Status**: Fixed (a test fails on the old behaviour), Mitigated (the default avoids it and the residual is measured), or Open (accepted and disclosed).
+Findings are written up as a model-validation team would. **Severity**: High = prices or risk wrong by more than noise, Medium = wrong in some cases or not usable, Low = cosmetic. **Status**: Fixed (a test fails on the old behaviour), Mitigated (the default avoids it and the residual is measured), or Open (accepted and disclosed).
 
 | ID | Area | Finding | Severity | Status | Evidence |
 |---|---|---|---|---|---|
-| F1 | LMM drift | Drift summed over j >= i with a + sign, which matches no valid measure | High | Fixed | `test-lmm-martingale.R`; with the old sign the caplet checks fail by up to 22 SE (report section 2) |
+| F1 | LMM drift | Drift summed over j >= i with a + sign, which matches no valid measure | High | Fixed | `test-lmm-martingale.R`. With the old sign the caplet checks fail by up to 22 SE (report section 2) |
 | F2 | LMM correlation | Transposed Cholesky sub-block gave the wrong shock covariance | High | Fixed | `test-lmm-core.R` (factor loadings, caplets vs Black) |
 | F3 | LMM fixings | Forwards recorded only if the time grid hit the fixing date, so most were empty | High | Fixed | `test-lmm-core.R` (no NA fixings) |
 | F4 | Swaptions | Each forward taken at its own fixing, deterministic discounting under a stochastic measure | High | Fixed | `test-lmm-martingale.R` (terminal and spot measures agree) |
@@ -130,12 +130,12 @@ Findings are written up as a model-validation team would. **Severity**: High = p
 | F6 | Bermudan | One snapshot returned the European price to make a failing test pass | High | Fixed | `test-bermudan-lsm.R` (>= every European, dual upper bound) |
 | F7 | OIS bootstrap | Coupons between pillars priced on a half-built curve, quotes off by up to 2e-5 | Medium | Fixed | `test-bootstrap-ois.R` (reprices to < 1e-6 bp) |
 | F8 | Projection bootstrap | Could not run (Date class lost in a loop), with sawtooth forwards | Medium | Fixed | `test-projection-curve.R` |
-| F9 | Rebonato approximation | Frozen float-leg weights against an annual fixed leg bias swaption vols by -20 vol bp | Medium | Mitigated | Hull-White (2000) is the default (+0.5 vol bp); report section 5 |
-| F10 | Time stepping | One step per period biases a 1y caplet by 4 SE (Euler) | Low | Mitigated | Bias within noise from 2 steps per period; report section 4 |
-| F11 | Model risk | HW1F and LMM fitted to the same Europeans price the Bermudan 20 bp apart | Medium | Open, disclosed | Report section 9; correlation estimated from data moves the LMM only 3.7 bp |
-| F12 | Market risk | Gaussian one-day 99% VaR on the ECB curve breaches too often (mean 1.71%) and breaches cluster | Medium | Mitigated | Student-t shocks 1.15%; conformal recalibration passes Kupiec in 88/90; clustering remains (report section 10) |
-| F13 | Calibration data | Illustrative cap and swaption sets are not jointly consistent (correlation fit RMSE 249 vol bp) | Medium | Open, data | The pipeline reports the RMSE; no free market vols exist |
-| F14 | HW1F tree | At 32 steps a quarter the tree overprices the Bermudan by 0.4 bp against QuantLib (0.2% of the price) | Low | Open, accepted | Converges to QuantLib at 256 steps a quarter; negligible against the 20 bp model gap ([cross-check](validation/results/quantlib_crosscheck.csv)) |
+| F9 | Rebonato approximation | Frozen float-leg weights against an annual fixed leg bias swaption vols by -20 vol bp | Medium | Mitigated | Hull-White (2000) is the default (+0.5 vol bp), report section 5 |
+| F10 | Time stepping | One step per period biases a 1y caplet by 4 SE (Euler) | Low | Mitigated | Bias within noise from 2 steps per period (report section 4) |
+| F11 | Model risk | HW1F and LMM fitted to the same Europeans price the Bermudan 20 bp apart | Medium | Open, disclosed | Report section 9. Correlation estimated from data moves the LMM only 3.7 bp |
+| F12 | Market risk | Gaussian one-day 99% VaR on the ECB curve breaches too often (mean 1.71%) and breaches cluster | Medium | Mitigated | Student-t shocks 1.15%, conformal recalibration passes Kupiec in 88/90, clustering remains (report section 10) |
+| F13 | Calibration data | Illustrative cap and swaption sets are not jointly consistent (correlation fit RMSE 249 vol bp) | Medium | Open, data | The pipeline reports the RMSE. No free market vols exist |
+| F14 | HW1F tree | At 32 steps a quarter the tree overprices the Bermudan by 0.4 bp against QuantLib (0.2% of the price) | Low | Open, accepted | Converges to QuantLib at 256 steps a quarter, negligible against the 20 bp model gap ([cross-check](validation/results/quantlib_crosscheck.csv)) |
 
 ## Layout
 
@@ -151,11 +151,11 @@ scripts/run_all.R       end-to-end pipeline: curves -> HW1F -> caps -> abcd -> c
 
 ## Numerical reproducibility
 
-Eigenvector signs differ between LAPACK builds (reference BLAS vs OpenBLAS). They leave the covariance unchanged but change individual Monte Carlo paths for a fixed seed, so the regression fixture pins the signs used when the golden results were recorded. Pricing code is unaffected. A deep out-of-the-money caplet in the first accrual period can have no positive payoffs, so its sample standard error is zero; that case is checked against numerical integration instead.
+Eigenvector signs differ between LAPACK builds (reference BLAS vs OpenBLAS). They leave the covariance unchanged but change individual Monte Carlo paths for a fixed seed, so the regression fixture pins the signs used when the golden results were recorded. Pricing code is unaffected. A deep out-of-the-money caplet in the first accrual period can have no positive payoffs, so its sample standard error is zero. That case is checked against numerical integration instead.
 
 ## Run it
 
-The package needs R 4.2 or later and only base R packages; the tests use testthat. The scripts also use yaml, knitr (report) and png (`validation/check_same.R`), and the report is rendered with Quarto. Run all commands from the repository root.
+The package needs R 4.2 or later and only base R packages. The tests use testthat. The scripts also use yaml, knitr (report) and png (`validation/check_same.R`), and the report is rendered with Quarto. Run all commands from the repository root.
 
 ```sh
 R CMD build . && R CMD INSTALL rateslmm_0.1.0.tar.gz

@@ -25,7 +25,7 @@ draw <- function() {
        adj = 0, col = muted, cex = 1.0)
   text(0.06, 0.09, "Source: github.com/tonykark1/lmm-model-validation (validation/results/cross_model.rds)",
        adj = 0, font = 2, col = blue, cex = 1.0)
-  text(0.06, 0.04, "Antonios Karkantzelis. Built with AI coding assistants (Claude, Codex); results reproducible and checked by CI.",
+  text(0.06, 0.04, "Antonios Karkantzelis. Built with AI coding assistants (Claude, Codex). Results reproducible and checked by CI.",
        adj = 0, col = muted, cex = 0.9)
 }
 png("Headline.png", width = 1800, height = 1000, res = 150); draw(); invisible(dev.off())

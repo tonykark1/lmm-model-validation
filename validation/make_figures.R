@@ -48,7 +48,7 @@ setup("02_caplet_calibration.png")
 ok <- !is.na(st$vol)
 yl <- range(c(st$vol[ok], caps$vol, cal$fit_vols[ok])) * 100; yl <- yl + c(-0.08, 0.08) * diff(yl)
 plot(NA, xlim = c(0, 10), ylim = yl, xlab = "Caplet fixing (years)", ylab = "Black vol (%)",
-     main = sprintf("Caplet vols: stripped from caps vs abcd fit (RMSE %.0f vol bp; k_i make it exact)", cal$rmse_bp))
+     main = sprintf("Caplet vols: stripped from caps vs abcd fit (RMSE %.0f vol bp, k_i make it exact)", cal$rmse_bp))
 gridlines(pretty(yl))
 lines(tn$T_fix[ok], st$vol[ok] * 100, type = "s", col = col["blue"], lwd = 2)
 tt <- seq(0.05, 10, by = 0.05)
@@ -340,7 +340,7 @@ for (sh in c("parallel", "twist", "butterfly")) {
   if (sh == "parallel") key("topleft", c("Full revaluation", "Delta estimate (1 bp DV01 x shock)", "Old function: always 0"),
                             col[c("blue", "orange", "ink2")], cex = 0.8, lwd = c(2.2, 1.6, 1), lty = c(1, 2, 3))
 }
-mtext(sprintf("2y x 5y ATM payer swaption, 25%% Black vol, example OIS curve: base price %.0f bp; strike, expiry and vol fixed",
+mtext(sprintf("2y x 5y ATM payer swaption, 25%% Black vol, example OIS curve: base price %.0f bp. Strike, expiry and vol fixed",
               1e4 * (sc$price[1] - sc$pnl[1])), outer = TRUE, cex = 0.72, col = col["ink2"], line = 0.2)
 invisible(dev.off())
 # 13. recalibrating the Gaussian forecasts from past errors (score_risk_backtest.R recal)

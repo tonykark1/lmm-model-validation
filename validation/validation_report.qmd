@@ -58,23 +58,23 @@ sb <- data.frame(
             "V3 Caplet stripping and abcd recovery", "V4 Deflated bonds are martingales (2 measures x 2 schemes)",
             "V5 MC standard error slope", "V5 95% interval coverage (caplets)", "V5 Antithetic variance reduction",
             "V6 Rebonato vs LMM Monte Carlo", "V7 HW1F Jamshidian vs direct integration",
-            "V8 Bermudan duality gap (Andersen-Broadie)", "E2 Delta-hedge error slope; sign of P&L under a 3-pt vol error",
-            "D HW1F tree vs Jamshidian; HW1F vs LMM Bermudan on the same Europeans"),
+            "V8 Bermudan duality gap (Andersen-Broadie)", "E2 Delta-hedge error slope, sign of P&L under a 3-pt vol error",
+            "D HW1F tree vs Jamshidian, HW1F vs LMM Bermudan on the same Europeans"),
   Result = c(paste(sci(ois_err), "bp"), paste(sci(proj_err(p3, "swaps_3m.csv")), "/", sci(proj_err(p6, "swaps_6m.csv")), "bp"),
-             "1e-12 / 1e-10", "1e-10 vol; < 0.01 vol bp", "max |z| < 3.5",
+             "1e-12 / 1e-10", "1e-10 vol, < 0.01 vol bp", "max |z| < 3.5",
              fmt(slope), paste(paste0(round(100 * res$coverage$coverage), "%"), collapse = ", "),
              paste0(fmt(res$antithetic$ratio, 2), "x", collapse = ", "),
              if (!is.null(apx)) paste0("Rebonato ", fmt(mean(apx$diff_bp), 1), ", HW2000 ", fmt(mean(apx$diff_hw_bp), 1), " vol bp mean vs MC")
              else "10-36 vol bp below MC", "1e-8",
              paste(fmt(bt$price_bp[bt$estimate == "duality gap"], 2), "+/-", fmt(bt$se_bp[bt$estimate == "duality gap"], 2), "bp"),
              if (!is.null(hd <- opt("hedge.rds"))) { ft <- hd$flat$table; hv <- sort(unique(ft$hedge_vol)); top <- max(ft$freq)
-               paste0("slope ", fmt(hd$flat$slope[[2]]), "; gains on ", round(100 * ft$p_gain[ft$hedge_vol == hv[3] & ft$freq == top], 1),
+               paste0("slope ", fmt(hd$flat$slope[[2]]), ", gains on ", round(100 * ft$p_gain[ft$hedge_vol == hv[3] & ft$freq == top], 1),
                       "% / ", round(100 * ft$p_gain[ft$hedge_vol == hv[1] & ft$freq == top], 2), "% of paths (vol high / low)") } else "not run",
-             if (!is.null(cm0 <- opt("cross_model.rds"))) sprintf("tree within %s bp; Bermudan HW1F %s vs LMM %s bp",
+             if (!is.null(cm0 <- opt("cross_model.rds"))) sprintf("tree within %s bp, Bermudan HW1F %s vs LMM %s bp",
                fmt(max(abs(cm0$hw$euro_bp - cm0$hw$euro_jam_bp)), 2), fmt(cm0$hw$berm_bp, 1), fmt(cm0$lmm$berm_bp[cm0$lmm$beta == 0.1], 1)) else "not run"),
   Status = c("pass", "pass", "pass", "pass", "pass", "pass",
              if (min(res$coverage$coverage) < 0.945) "pass (within noise, section 4)" else "pass",
-             "pass", "explained: frozen weights vs annual fixed leg; HW2000 fixes it (section 5)", "pass", "pass",
+             "pass", "explained: frozen weights vs annual fixed leg, HW2000 fixes it (section 5)", "pass", "pass",
              "pass (section 8)", "model risk measured (section 9)"))
 if (!is.null(risk)) {
   x <- subset(risk$summary, horizon == 1L & dist != "ln")
@@ -96,8 +96,8 @@ if (!is.null(rs)) {
   sb <- rbind(sb, data.frame(Check = c("C RFR caplets: MC vs decayed-variance Black", "C Real ESTR: decay of the unknown part of a compounded rate",
                                        "A Shifted LMM on a negative ECB curve: caplets, measures"),
     Result = c(sprintf("max |z| = %s over %d caplets", fmt(max(abs(rs$rfr_caplets$z))), nrow(rs$rfr_caplets)),
-               sprintf("SD falls like (1-f)^%s; model (1-f)^1.5, no decay (1-f)^0.5", fmt(rs$fit_power)),
-               sprintf("max |z| = %s over %d caplets; terminal vs spot swaption within %s SE",
+               sprintf("SD falls like (1-f)^%s, model (1-f)^1.5, no decay (1-f)^0.5", fmt(rs$fit_power)),
+               sprintf("max |z| = %s over %d caplets, terminal vs spot swaption within %s SE",
                        fmt(max(abs(rs$neg_caplets$z))), nrow(rs$neg_caplets),
                        fmt(abs(diff(rs$swaption$price_bp)) / sqrt(sum(rs$swaption$se_bp^2)), 1))),
     Status = c("pass (section 11)", "decay confirmed, faster than linear (section 11)", "pass (section 12)")))
@@ -115,7 +115,7 @@ The OIS curve is bootstrapped pillar by pillar. Each discount factor is root-sol
 fig("01_curves.png")
 ```
 
-Largest repricing errors: OIS `r sci(ois_err)` bp over `r nrow(q)` quotes; 3M swaps `r sci(proj_err(p3, "swaps_3m.csv"))` bp; 6M swaps `r sci(proj_err(p6, "swaps_6m.csv"))` bp. Discount factors decrease and forwards are positive on a weekly grid out to 10 years.
+Largest repricing errors: OIS `r sci(ois_err)` bp over `r nrow(q)` quotes, 3M swaps `r sci(proj_err(p3, "swaps_3m.csv"))` bp and 6M swaps `r sci(proj_err(p6, "swaps_6m.csv"))` bp. Discount factors decrease and forwards are positive on a weekly grid out to 10 years.
 
 ## 2. LMM engine and drift (V4)
 
@@ -170,7 +170,7 @@ if (res$meta$size == "overnight") {
     format(last$n_paths, big.mark = ","), fmt(abs(last$price - last$black) * 1e4, 3), fmt(z_last, 1),
     if (!is.null(probe)) sprintf("every |z| below %s across Euler and predictor-corrector at 1, 4 and 16 steps", fmt(ceiling(10 * max(abs(probe$z))) / 10, 1))
     else "no bias"))
-} else cat("At this run size the time-step bias is below the Monte Carlo noise; the overnight configuration resolves it.\n")
+} else cat("At this run size the time-step bias is below the Monte Carlo noise. The overnight configuration resolves it.\n")
 ```
 
 ## 5. Rebonato approximation (V6)
@@ -185,7 +185,7 @@ Rebonato sits about 20 vol bp (1-1.5%) below Monte Carlo, most at short expiries
 
 | Hypothesis | Test | Outcome |
 |---|---|---|
-| Day-count mismatch (ACT/360 accruals vs ACT/365 time axis) | Replace accruals by period lengths; 4M paths per cell | Rejected: the gap moves by 0.3 vol bp |
+| Day-count mismatch (ACT/360 accruals vs ACT/365 time axis) | Replace accruals by period lengths, 4M paths per cell | Rejected: the gap moves by 0.3 vol bp |
 | Monte Carlo bias: measure, scheme or time step | Terminal vs spot, predictor-corrector vs Glasserman-Zhao, 2 vs 8 steps, 6y vs 10y horizon | Rejected: the gap is identical to within 0.3 vol bp |
 | Curve specifics | Smooth forwards, regular grid, k_i = 1, separately and together | Rejected: the gap persists, including on a fully synthetic tenor |
 | **Frozen weights vs fixed-leg convention** | Hull-White (2000), with the full sensitivity dS/dF including weight dynamics, against the pooled MC | **Confirmed:** HW2000 matches MC (mean +0.5 vol bp over 25 cells) |
@@ -316,11 +316,11 @@ tab <- do.call(rbind, lapply(names(st), function(s) { d <- r[r$structure == s, ]
   data.frame(Structure = st[[s]], `Bermudan, bp (range over 8 estimates)` = sprintf("%s (%s)", fmt(mean(d$berm_bp), 1), paste(fmt(range(d$berm_bp), 1), collapse = "–")),
              `Premium over max European, bp` = fmt(mean(d$premium_bp), 1),
              `Corr. of 1.25y and 5y forwards` = paste(fmt(range(d$rho_first_last)), collapse = "–"), check.names = FALSE) }))
-print(knitr::kable(tab, row.names = FALSE, caption = sprintf("%s paths per price; standard error about %s bp", format(cr$n_paths, big.mark = ","), fmt(mean(r$berm_se_bp), 1))))
+print(knitr::kable(tab, row.names = FALSE, caption = sprintf("%s paths per price, standard error about %s bp", format(cr$n_paths, big.mark = ","), fmt(mean(r$berm_se_bp), 1))))
 ex <- r[r$structure == "exp", ]; fu <- r[r$structure == "full", ]
 cat(sprintf("
 - **Correlation is a second-order input for this Bermudan.** Across all 40 set-ups the price spans %s–%s bp, a spread of %s bp, or %s%% of the premium. The HW1F-vs-LMM spread above is about 20 bp.
-- **One factor underprices.** The full empirical matrix adds %s bp on average over one factor (paired, same random numbers). Two components recover %s bp of it; three are within %s bp of the full matrix.
+- **One factor underprices.** The full empirical matrix adds %s bp on average over one factor (paired, same random numbers). Two components recover %s bp of it, and three are within %s bp of the full matrix.
 - **The exponential form overprices.** Fitted to the data, it adds %s bp over the full matrix on average: one decay parameter cannot reproduce the high short-range correlation and the lower long-range correlation at the same time.
 - **Estimation risk is of the same size.** With the structure fixed to the full matrix, the date and window move the price by %s bp. The fitted beta stays between %s and %s, at the low end of the synthetic sweep, well below the beta = 0.5–1 region where the premium takes off.
 - **Caveat.** ECB forwards come from a six-parameter Svensson fit, so their changes have rank at most six and are smoother than swap-curve quotes. Real swap data would probably show more decorrelation, and so a somewhat higher premium.
@@ -420,7 +420,7 @@ dm <- subset(risk_t$dm, horizon == 1L)
 for (sh in c("t5", "t_est")) {
   d <- dm[dm$shock == sh, ]; ph <- stats::p.adjust(d$dm_p, "holm")
   cat(sprintf("
-- **%s vs Gaussian (1-day FZ0):** lower score in %d of %d variant-book pairs; significantly lower in %d after Holm correction (%d at an uncorrected 5%%), significantly higher in %d (%d uncorrected).",
+- **%s vs Gaussian (1-day FZ0):** lower score in %d of %d variant-book pairs, significantly lower in %d after Holm correction (%d at an uncorrected 5%%), significantly higher in %d (%d uncorrected).",
               c(t5 = "t, 5 df", t_est = "t, fitted df")[[sh]], sum(d$dm_mean < 0), nrow(d),
               sum(d$dm_mean < 0 & ph < 0.05), sum(d$dm_mean < 0 & d$dm_p < 0.05),
               sum(d$dm_mean > 0 & ph < 0.05), sum(d$dm_mean > 0 & d$dm_p < 0.05)))
@@ -461,15 +461,15 @@ tab <- do.call(rbind, lapply(c(1L, 10L), function(h) do.call(rbind, lapply(names
              check.names = FALSE)
 }))))
 cat(sprintf("Scored on %s forecast dates, %s through %s.\n\n", format(risk_rc$days, big.mark = ","), risk_rc$dates[1], risk_rc$dates[2]))
-print(knitr::kable(tab, row.names = FALSE, caption = "Same days and forecasts; 10-day rows use non-overlapping windows"))
+print(knitr::kable(tab, row.names = FALSE, caption = "Same days and forecasts. 10-day rows use non-overlapping windows"))
 f <- risk_rc$factors; a1 <- s[s$method == "conformal_alt" & s$horizon == 1, ]; c1 <- s[s$method == "conformal" & s$horizon == 1, ]
 sc1 <- s[s$method == "scale" & s$horizon == 1, ]
 cat(sprintf("
-- **The width is about right; the tail is not.** For the 10y payer (250-day, shifted lognormal) the median width factor is %s, yet after rescaling %d of %d one-day forecasts still fail Kupiec. The conformal 99%% multiplier has median %s on the same book, so the model's 99%% VaR is about %s%% short even when its variance matches. That is a tail-shape error, consistent with the Student-t results above.
+- **The width is about right, but the tail is not.** For the 10y payer (250-day, shifted lognormal) the median width factor is %s, yet after rescaling %d of %d one-day forecasts still fail Kupiec. The conformal 99%% multiplier has median %s on the same book, so the model's 99%% VaR is about %s%% short even when its variance matches. That is a tail-shape error, consistent with the Student-t results above.
 - **Rescaling does fix a missing factor.** The worst raw forecasts, above 5%% breaches, are the two-factor (PCA) correlation on the butterfly: two factors cannot see curvature, so that variance is simply missing. There the width factor does the work, bringing them to %s%% at most.
 - **Conformal recalibration fixes breach frequency, not clustering.** Kupiec rejects %d of %d one-day forecasts after conformal recalibration, but Christoffersen still rejects %d: breaches still bunch together, because a 500-day window reacts slowly to a change in regime. A 250-day window halves that to %d, with %d Kupiec rejections.
 - **The ES gain is small.** The joint FZ0 score at 97.5%% improves significantly in %d of %d one-day pairs after a Holm correction and worsens in none. At ten days, with about %d non-overlapping observations, nothing is significant.
-- **Caveats.** Rate changes are not exchangeable, so the conformal coverage guarantee does not formally hold; the breach rates above are the evidence that it works. The window length is a tuning choice, and both 250 and 500 days are shown.
+- **Caveats.** Rate changes are not exchangeable, so the conformal coverage guarantee does not formally hold. The breach rates above are the evidence that it works. The window length is a tuning choice, and both 250 and 500 days are shown.
 
 ",
   fmt(median(f$scale)), sum(sc1$kupiec_p < 0.05), nrow(sc1), fmt(median(f$conformal)),
@@ -528,13 +528,13 @@ fig("11_negative_rates.png")
 
 | Area | Coursework behaviour | Fix |
 |---|---|---|
-| OIS bootstrap | Intermediate coupons priced on a half-built curve; quotes off by up to 2e-5 | Root-solve each pillar on the final curve |
-| Projection bootstrap | Could not run (Date class lost in a loop); sawtooth forwards | One flat forward per segment, solved exactly |
+| OIS bootstrap | Intermediate coupons priced on a half-built curve, quotes off by up to 2e-5 | Root-solve each pillar on the final curve |
+| Projection bootstrap | Could not run (Date class lost in a loop), sawtooth forwards | One flat forward per segment, solved exactly |
 | Interpolation | Flat DFs past the last pillar (zero forward) | Flat-forward extrapolation |
 | LMM drift | Sum over j >= i with + sign (no valid measure) | Terminal and spot drifts |
 | LMM shocks | Transposed Cholesky sub-block (wrong correlation) | Eigen factor loadings, unit diagonal |
 | LMM fixings | Recorded only if the grid hit the date (mostly NA) | Every fixing date is a grid point |
-| Swaptions | Each forward taken at its own fixing; deterministic discounting | Forwards at expiry; numeraire deflation |
+| Swaptions | Each forward taken at its own fixing, deterministic discounting | Forwards at expiry; numeraire deflation |
 | Rebonato | Normal variance, wrong weights, circular test | Black variance, frozen weights, tested vs MC |
 | Bermudan | European price returned to make a test pass (m10) | LSM with policy, out-of-sample bound, dual upper bound |
 
