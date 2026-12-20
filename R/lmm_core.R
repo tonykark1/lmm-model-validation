@@ -115,6 +115,10 @@ tenor_from_projection <- function(proj_forwards, valuation_date, dcc = "ACT/365F
 #' @param shift displacement s >= 0 (scalar or one per forward): L_i + s_i is
 #'   lognormal, so forwards can go down to -s_i (displaced-diffusion LMM).
 #'   Not available with scheme "gz".
+#' @param regime independent variance switching, c(amplitude, intensity).
+#'   Variance multiplier starts at 1 +/- amplitude with equal probability.
+#'   The sign flips at the specified annual Poisson intensity. Held fixed
+#'   within each step. Zero amplitude disables switching.
 #' @return list with fixings (paths x N, L_i(T_fix_i)), settled (rate = "rfr":
 #'   R_i(T_pay_i), the compounded rate known at payment), numeraire (paths x N,
 #'   numeraire at each T_fix), numeraire_end (at T_pay[N]), N0, snapshots,
@@ -124,8 +128,13 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
                          n_factors = NULL, n_paths = 10000L, steps_per_period = 4L,
                          measure = c("terminal", "spot"), scheme = c("pc", "euler", "gz"),
                          antithetic = FALSE, P0_fix1 = 1, keep_snapshots = TRUE, seed = NULL,
-                         observer = NULL, horizon = Inf, rate = c("term", "rfr"), shift = 0) {
+                         observer = NULL, horizon = Inf, rate = c("term", "rfr"), shift = 0,
+                         regime = c(0, 0)) {
   measure <- match.arg(measure); scheme <- match.arg(scheme); rate <- match.arg(rate)
+  stopifnot(is.numeric(regime), length(regime) == 2L, all(is.finite(regime)),
+            all(regime >= 0), regime[1] < 1)
+  switching <- regime[1] > 0
+  if (switching && scheme == "gz") stop("regime switching requires pc or euler")
   if (scheme == "gz" && measure != "terminal") stop("the Glasserman-Zhao scheme is implemented for the terminal measure")
   if (rate == "rfr" && measure != "terminal") stop("the RFR forward market model is implemented for the terminal measure")
   N <- length(F0)
@@ -175,6 +184,11 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
       if (keep_snapshots) snaps[[i]] <<- L
     }
   }
+  if (switching) {
+    # Each antithetic pair shares one independent regime history.
+    uniforms <- function() if (antithetic) rep(stats::runif(n_paths / 2), 2) else stats::runif(n_paths)
+    state <- ifelse(uniforms() < 0.5, -1, 1)
+  }
   record(which(T_fix <= 0))
   if (!is.null(observer)) observer(0, L)
 
@@ -194,9 +208,18 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
     } else {
       diff_term <- sweep(sqrt(dt) * BZ, 2, sig, `*`) - matrix(0.5 * sig^2 * dt, n_paths, N, byrow = TRUE)
       mu0 <- drift(L, sig, alive)
+      if (switching) {
+        v <- 1 + regime[1] * state
+        diff_term <- sweep(sqrt(v * dt) * BZ, 2, sig, `*`) - outer(v, 0.5 * sig^2 * dt)
+        mu0 <- mu0 * v
+        flip <- uniforms() < -0.5 * expm1(-2 * regime[2] * dt)
+        state[flip] <- -state[flip]
+      }
       if (scheme == "pc") {
         L_pred <- (L + smat) * exp(mu0 * dt + diff_term) - smat
-        mu <- 0.5 * (mu0 + drift(L_pred, sig, alive))
+        mu1 <- drift(L_pred, sig, alive)
+        if (switching) mu1 <- mu1 * v
+        mu <- 0.5 * (mu0 + mu1)
       } else mu <- mu0
       upd <- exp(mu * dt + diff_term)
       upd[, alive == 0] <- 1
@@ -230,7 +253,8 @@ lmm_simulate <- function(F0, deltas, T_fix, T_pay = c(T_fix[-1], NA), vol, rho =
   list(fixings = fixings, settled = settled, rate = rate, shift = shift, numeraire = numeraire, numeraire_end = numeraire_end, N0 = N0,
        snapshots = snaps, P0_pay = P0_fix1 / cumprod(1 + deltas * F0), P0_fix1 = P0_fix1,
        F0 = F0, deltas = deltas, T_fix = T_fix, T_pay = T_pay, rho = rho_eff,
-       measure = measure, scheme = scheme, n_paths = n_paths, antithetic = antithetic)
+       measure = measure, scheme = scheme, n_paths = n_paths, antithetic = antithetic,
+       regime = regime)
 }
 
 # RMS of the RFR vol decay g_i(t) = min(1, (T_pay_i - t) / delta_i)^+ over a

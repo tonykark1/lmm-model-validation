@@ -4,6 +4,14 @@
   (`validation/quantlib_crosscheck.py`): Europeans agree to 0.0001 bp, the Bermudan to 0.02 bp
   with a 256-step tree. The 32-step tree in the report is 0.4 bp high (finding F14).
 * Model card at the top of the README.
+* Optional two-state variance process in `lmm_simulate()`. The default leaves
+  the paths unchanged. Nested Bermudan bounds require the original process.
+* G2++ European and Bermudan prices checked against QuantLib 1.44.1.
+  The Bermudan differs by 0.20 bp (Monte Carlo SE 0.65 bp).
+* Compare exercise policies on fresh paths, vary the tolerance on the four
+  European prices and check caplet deltas against central differences.
+* Separate studies of normal SABR smiles, DTCC premiums, partly accrued
+  overnight caplets, basis risk and expected shortfall in `validation/`.
 
 # rateslmm 0.1.0 (2026-12-15)
 

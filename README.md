@@ -1,6 +1,6 @@
 # LIBOR market model validation in R
 
-An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark, and runs a 19-year risk backtest on real ECB curves. Every model is checked by an automated test suite (420 tests, R CMD check on every push) and a reproducible [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html).
+An R package (`rateslmm`) that builds multi-curve discount and projection curves and calibrates a LIBOR/forward market model (LMM) to caps and swaptions. It prices European and Bermudan swaptions, with a Hull-White one-factor benchmark, and runs a 19-year risk backtest on real ECB curves. The package has automated tests (R CMD check on every push) and a reproducible [validation report](https://tonykark1.github.io/lmm-model-validation/validation_report.html).
 
 [![R-CMD-check](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/R-CMD-check.yaml) [![coverage](https://img.shields.io/badge/coverage-83%25-brightgreen)](https://github.com/tonykark1/lmm-model-validation/actions/workflows/test-coverage.yaml) [![release](https://img.shields.io/badge/release-v0.1.0-blue)](NEWS.md)
 
@@ -13,8 +13,8 @@ An R package (`rateslmm`) that builds multi-curve discount and projection curves
 | **Out of scope** | Production pricing or hedging, smile-dependent products, multi-curve basis risk, anything that needs market-calibrated vols |
 | **Data** | Synthetic or illustrative curves and vols for pricing. ECB AAA Svensson curves (2004-2026) and €STR fixings (2019-2026) for the risk and RFR studies ([SOURCE.md](inst/extdata/SOURCE.md)) |
 | **Key assumptions** | Single-curve LMM with OIS discounting, lognormal or displaced-lognormal forwards, abcd vol with exponential or estimated correlation, Longstaff-Schwartz exercise |
-| **Known weaknesses** | No smile, displacement set by hand, vols not market-calibrated (correlation fit RMSE 249 vol bp), 20 bp HW1F-vs-LMM Bermudan model risk, Gaussian VaR too thin in the tails ([findings](#validation-findings)) |
-| **Headline checks** | Martingale tests pass under 2 measures and 2 schemes. Bermudan duality gap 1.5 bp. HW1F prices match QuantLib to 0.0001 bp (Jamshidian) and 0.02 bp (Bermudan tree). 420 tests and 83% line coverage on every push |
+| **Known weaknesses** | No smile in the LMM, displacement set by hand, vols not market-calibrated (correlation fit RMSE 249 vol bp), 20 bp HW1F-vs-LMM Bermudan model risk, Gaussian VaR too thin in the tails ([findings](#validation-findings)) |
+| **Headline checks** | Martingale tests pass under 2 measures and 2 schemes. Bermudan duality gap 1.5 bp. HW1F prices match QuantLib to 0.0001 bp (Jamshidian) and 0.02 bp (Bermudan tree). The G2++ Bermudan is within 0.2 bp of QuantLib |
 
 **Headline result.** Hull-White 1F and the LMM, both calibrated to the same co-terminal European swaptions (they agree to within 4.5 bp), price the same 5y Bermudan 20 bp apart: 170.2 bp against 149.7 bp. With forward correlation estimated from ECB data the LMM moves by only 3.7 bp, so the gap is mainly the choice of model, not its inputs.
 
@@ -113,6 +113,15 @@ The tests check the checks. With the LMM drift sign flipped, as in the original 
 ![drift check](docs/figures/04_drift_check.png)
 
 More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/figures/02_caplet_calibration.png), [MC convergence](docs/figures/03_mc_convergence.png), [Rebonato vs MC](docs/figures/05_rebonato_vs_mc.png), [hedge P&L](docs/figures/06_hedge_pnl.png), [HW1F vs LMM Bermudan](docs/figures/07_cross_model_bermudan.png), [ECB risk backtest](docs/figures/08_risk_backtest.png), [Student-t shocks](docs/figures/09_risk_backtest_t.png), [€STR](docs/figures/10_rfr_estr.png), [negative rates](docs/figures/11_negative_rates.png), [scenario P&L](docs/figures/12_scenario_pnl.png), [recalibrated risk forecasts](docs/figures/13_risk_recalibration.png), [correlation model risk](docs/figures/14_corr_model_risk.png).
+
+## Further validation studies
+
+* **How much does the European fit tell us?** Seven LMM correlation settings price all four co-terminal Europeans within 2 bp of the reference LMM. The 5y Bermudan ranges from 148.49 to 164.06 bp. At the high end the duality gap is 9.74 bp, so exercise error matters too. [Prices by model](validation/grid.csv)
+* **G2++ against QuantLib.** On the same curve and exercise dates, the two-factor model gives 153.17 bp by Monte Carlo (SE 0.65 bp) and 152.97 bp by finite differences in QuantLib. The four European prices agree to better than 0.000001 bp. [Cross-check](validation/g2/independent.py)
+* **Does a neural network improve the exercise policy?** Over 12 runs it gains 0.80 bp on cubic Longstaff-Schwartz when it also sees the spread between the short forward and the swap rate. Give both regressions just the swap rate and the difference falls to -0.003 bp (95% interval -0.091 to 0.085 bp). [Paired runs](validation/repeats.csv)
+* **EUR swaptions.** Two DTCC reports on 17 December 2026 give an implied normal vol of 55.4 bp if the call and put have the same settlement terms and the premiums are paid upfront. The normal SABR study uses a separate OpenGamma test surface. Neither study supplies the LMM calibration. [Data and filters](validation/free_data/README.md)
+
+[Run the R studies](validation/FRONTIER.md) · [QuantLib, exercise policies and the DTCC example](validation/EVIDENCE.md)
 
 ## Validation findings
 

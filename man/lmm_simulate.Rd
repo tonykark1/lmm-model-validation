@@ -24,7 +24,8 @@ lmm_simulate(
   observer = NULL,
   horizon = Inf,
   rate = c("term", "rfr"),
-  shift = 0
+  shift = 0,
+  regime = c(0, 0)
 )
 }
 \arguments{
@@ -81,6 +82,11 @@ and is known only at T_pay[i]). "rfr" needs the terminal measure.}
 \item{shift}{displacement s >= 0 (scalar or one per forward): L_i + s_i is
 lognormal, so forwards can go down to -s_i (displaced-diffusion LMM).
 Not available with scheme "gz".}
+
+\item{regime}{Independent variance switching, c(amplitude, intensity).
+Variance starts at 1 plus or minus amplitude times baseline variance,
+with equal probability. Sign flips at the annual Poisson intensity.
+Zero amplitude disables switching. Use pc or euler.}
 }
 \value{
 list with fixings (paths x N, L_i(T_fix_i)), settled (rate = "rfr":

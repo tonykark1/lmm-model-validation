@@ -119,6 +119,7 @@ price_bermudan_lsm <- function(sim, ex_idx, b, K, m = 1L, policy = NULL) {
 #' @export
 bermudan_upper_bound_ab <- function(sim_outer, policy, lower, n_outer = 200L, n_inner = 200L,
                                     vol, steps_per_period = 2L, seed = 1L) {
+  if (isTRUE(sim_outer$regime[1] > 0)) stop("nested simulation cannot restart switching regimes")
   if (sim_outer$measure != "terminal") stop("the upper bound is implemented for the terminal measure only")
   sim_outer$vol_inner <- function(idx, t0) {
     if (is.function(vol)) function(t) vol(t + t0)[idx] else vol[idx]
