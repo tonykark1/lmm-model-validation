@@ -117,8 +117,13 @@ More figures: [curves](docs/figures/01_curves.png), [caplet calibration](docs/fi
 ## Further validation studies
 
 * **How much does the European fit tell us?** Seven LMM correlation settings price all four co-terminal Europeans within 2 bp of the reference LMM. The 5y Bermudan ranges from 148.49 to 164.06 bp. At the high end the duality gap is 9.74 bp, so exercise error matters too. [Prices by model](validation/grid.csv)
+* **A weak exercise rule hides model risk.** Between correlation decays 0.02 and 1.0 the standard rule shows a 15.9 bp spread. A rule that sees the whole curve shows 24.1 bp, and its price is within 0.7 bp of its upper bound. Decay 1.0 is a stress case. [Bounds](validation/exercise_inputs/README.md#what-it-means-for-model-risk)
+
+![same Europeans, different Bermudans](docs/figures/16_same_europeans.png)
+
 * **G2++ against QuantLib.** On the same curve and exercise dates, the two-factor model gives 153.17 bp by Monte Carlo (SE 0.65 bp) and 152.97 bp by finite differences in QuantLib. The four European prices agree to better than 0.000001 bp. [Cross-check](validation/g2/independent.py)
 * **Does a neural network improve the exercise policy?** Over 12 runs it gains 0.80 bp on cubic Longstaff-Schwartz when it also sees the spread between the short forward and the swap rate. Give both regressions just the swap rate and the difference falls to -0.003 bp (95% interval -0.091 to 0.085 bp). [Paired runs](validation/repeats.csv)
+* **Better inputs or a better algorithm?** In 4,530 larger runs, regression that also sees the first and last forward rate beats a network with the same inputs in all nine cases. With the full curve the network wins all nine, by 0.07 to 1.08 bp. In the stress case regression still gets 96% of the network's 7.90 bp gain at the central strike, but at low decay it does worse than the simple cubic. [Study](validation/exercise_inputs/README.md) · [Chart](docs/figures/15_exercise_inputs.png)
 * **EUR swaptions.** Two DTCC reports on 17 December 2026 give an implied normal vol of 55.4 bp if the call and put have the same settlement terms and the premiums are paid upfront. The normal SABR study uses a separate OpenGamma test surface. Neither study supplies the LMM calibration. [Data and filters](validation/free_data/README.md)
 
 [Run the R studies](validation/FRONTIER.md) · [QuantLib, exercise policies and the DTCC example](validation/EVIDENCE.md)
@@ -145,6 +150,7 @@ Findings are written up as a model-validation team would. **Severity**: High = p
 | F12 | Market risk | Gaussian one-day 99% VaR on the ECB curve breaches too often (mean 1.71%) and breaches cluster | Medium | Mitigated | Student-t shocks 1.15%, conformal recalibration passes Kupiec in 88/90, clustering remains (report section 10) |
 | F13 | Calibration data | Illustrative cap and swaption sets are not jointly consistent (correlation fit RMSE 249 vol bp) | Medium | Open, data | The pipeline reports the RMSE. No free market vols exist |
 | F14 | HW1F tree | At 32 steps a quarter the tree overprices the Bermudan by 0.4 bp against QuantLib (0.2% of the price) | Low | Open, accepted | Converges to QuantLib at 256 steps a quarter, negligible against the 20 bp model gap ([cross-check](validation/results/quantlib_crosscheck.csv)) |
+| F15 | Bermudan exercise rule | The default cubic rule sees only the swap rate. It leaves 1.5 bp to its upper bound in the base case and 9.1 bp in the high-decay stress case | Medium | Open, disclosed | A rule that sees the full curve cuts the gaps to 0.6 and 0.7 bp ([study](validation/exercise_inputs/README.md)) |
 
 ## Layout
 

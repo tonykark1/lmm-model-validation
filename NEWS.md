@@ -10,6 +10,8 @@
   The Bermudan differs by 0.20 bp (Monte Carlo SE 0.65 bp).
 * Compare exercise policies on fresh paths, vary the tolerance on the four
   European prices and check caplet deltas against central differences.
+* Regression and neural exercise rules compared on identical inputs, with upper bounds
+  (`validation/exercise_inputs/`). The default rule is 9.1 bp low in the high-decay stress case (finding F15).
 * Separate studies of normal SABR smiles, DTCC premiums, partly accrued
   overnight caplets, basis risk and expected shortfall in `validation/`.
 
