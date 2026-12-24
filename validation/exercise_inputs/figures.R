@@ -2,7 +2,7 @@
 #   Rscript validation/exercise_inputs/figures.R
 dir <- "validation/exercise_inputs"
 col <- c(blue = "#2a78d6", orange = "#eb6834", ink = "#0b0b0b", ink2 = "#52514e", grid = "#e4e3df")
-m <- read.csv(file.path(dir, "matched_inputs.csv"))
+m <- read.csv(file.path(dir, "tuned_batches.csv"))
 b <- subset(read.csv(file.path(dir, "bounds.csv")), inner == 1024)
 g <- subset(read.csv("validation/grid.csv"), model == "LMM")
 open_png <- function(file, h) {
@@ -11,11 +11,11 @@ open_png <- function(file, h) {
       las = 1, font.main = 1, bty = "n", tcl = -0.25, mgp = c(2.6, 0.6, 0))
 }
 
-# 15: same inputs, regression vs network, central strike
+# 15: same inputs, both methods tuned, central strike
 open_png("15_exercise_inputs.png", 1500)
 par(mar = c(6.2, 10.2, 4.6, 1.6))
-d <- subset(m, strike_shift_bp == 0); d <- d[order(d$beta), ]
-rows <- c("poly_ends", "deep_ends", "poly_full", "deep_full")
+d <- subset(m, strike_shift_bp == 0)
+rows <- c("reg_ends", "net_ends", "reg_full", "net_full")
 labs <- c("Regression, 2 rates", "Neural net, 2 rates", "Regression, full curve", "Neural net, full curve")
 y0 <- c(12, 6, 0)
 plot(NA, xlim = c(-1, 9), ylim = c(-0.6, 16.4), axes = FALSE, xlab = "", ylab = "")
@@ -23,18 +23,18 @@ axis(1, seq(0, 8, 2), lwd = 0)
 for (s in 1:3) {
   y <- y0[s] + 3:0
   segments(seq(0, 8, 2), y0[s] - 0.5, seq(0, 8, 2), y0[s] + 3.5, col = col[c("ink2", rep("grid", 4))])
-  v <- unlist(d[s, paste0(rows, "_gain_bp")]); se <- unlist(d[s, paste0(rows, "_gain_se")])
+  x <- as.matrix(d[d$beta == c(0.02, 0.1, 1)[s], rows]); v <- colMeans(x); se <- apply(x, 2, sd) / sqrt(nrow(x))
   rect(pmin(0, v), y - 0.33, pmax(0, v), y + 0.33, border = NA, col = col[c("blue", "orange")])
   segments(v - 1.96 * se, y, v + 1.96 * se, y, col = col["ink"], lwd = 1.5)
-  text(pmax(0, v) + 0.12, y, sprintf("%+.2f", v), adj = 0, cex = 0.85, col = col["ink"])
+  text(pmax(0, v) + 0.12, y, sprintf("%+.2f", round(v, 2) + 0), adj = 0, cex = 0.85, col = col["ink"])
   mtext(labs, 2, at = y, line = 0.4, cex = 0.82, col = col["ink"])
   text(-3.55, y0[s] + 3.9, c("Low correlation decay (0.02)", "Medium decay (0.1), base case", "High decay (1.0), stress case")[s],
        adj = 0, font = 2, cex = 0.9, col = col["ink"], xpd = NA)
 }
-mtext("With the right inputs, regression rivals the neural net", 3, line = 2.6, adj = 0, at = -3.55, cex = 1.2, col = col["ink"])
+mtext("With equal tuning, the neural net adds nothing", 3, line = 2.6, adj = 0, at = -3.55, cex = 1.2, col = col["ink"])
 mtext("Extra Bermudan value over a cubic regression that sees only the swap rate (bp)", 3, line = 1.1, adj = 0,
       at = -3.55, cex = 0.85, col = col["ink2"])
-mtext(paste0("5y Bermudan payer swaption, synthetic market, at-the-money strike. About 500 batches per case, each scored on\n",
+mtext(paste0("5y Bermudan payer swaption, synthetic market, at-the-money strike. About 200 batches per case, each scored on\n",
              "24,000 fresh paths. \"2 rates\" = first and last remaining forward rate. All rules also see the swap rate."),
       1, line = 4.4, adj = 0, at = -3.55, cex = 0.7, col = col["ink2"])
 invisible(dev.off())
