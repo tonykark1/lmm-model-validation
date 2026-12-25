@@ -14,6 +14,9 @@
   (`validation/exercise_inputs/`). The default rule is 9.1 bp low in the high-decay stress case (finding F15).
 * Corrected that comparison. The regression penalty had not been tuned. With both methods tuned, the network
   no longer beats regression in any of the nine cases (finding F16).
+* `price_bermudan_lsm()` has an optional exercise rule, `rule = "ends"`, which sees the first and last remaining forward
+  as well as the swap rate. On 60,000 fresh paths of a flat-curve test case it adds 0.3, 1.0 and 3.9 bp at correlation
+  decay 0.02, 0.1 and 1. The default is unchanged.
 * Separate studies of normal SABR smiles, DTCC premiums, partly accrued
   overnight caplets, basis risk and expected shortfall in `validation/`.
 

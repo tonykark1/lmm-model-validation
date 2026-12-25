@@ -23,10 +23,47 @@ lmm_fixed_leg <- function(e, b, deltas, m = 1L) {
   if (b == e) P <- matrix(P, ncol = 1)
   A <- as.numeric(P[, leg$idx - e + 1L, drop = FALSE] %*% leg$tau)
   float <- 1 - P[, ncol(P)]
-  list(S = float / A, ex = pmax(float - K * A, 0) / numeraire_e)
+  list(S = float / A, ex = pmax(float - K * A, 0) / numeraire_e, first = L[, e], last = L[, b])
 }
 
 .berm_basis <- function(S, K, scale) { x <- (S - K) / scale; cbind(1, x, x^2, x^3) }
+
+# state variables of the "ends" rule: swap rate, first and last remaining forward
+.berm_ends_state <- function(st, i) cbind(st$S[i], st$first[i], st$last[i])
+
+# cubic in the swap rate, plus both forwards with all squares and cross terms.
+# `scale` holds the mean and sd of each variable on the fitting paths.
+.berm_ends_basis <- function(X, scale) {
+  Z <- sweep(sweep(X, 2, scale$mean), 2, scale$sd, "/")
+  s <- Z[, 1]; u <- Z[, 2]; v <- Z[, 3]
+  cbind(1, s, s^2, s^3, u, v, s * u, s * v, u^2, u * v, v^2, deparse.level = 0)
+}
+
+# ridge regression: minimises mean squared error + ridge * |coef|^2, intercept not penalised
+.berm_ridge <- function(X, y, ridge) {
+  p <- ncol(X)
+  pen <- diag(sqrt(ridge * nrow(X)), p); pen[1, 1] <- 0
+  qr.solve(rbind(X, pen), c(y, rep(0, p)))
+}
+
+# regression of the deflated future cash flow y on the state at paths i.
+# Returns the coefficients and scaling stored in the policy for one date.
+.berm_fit <- function(rule, st, i, y, K, ridge) {
+  if (rule == "swap") {
+    sc <- max(stats::sd(st$S[i]), 1e-12)
+    return(list(coef = qr.solve(.berm_basis(st$S[i], K, sc), y), scale = sc))
+  }
+  X <- .berm_ends_state(st, i)
+  sc <- list(mean = colMeans(X), sd = pmax(apply(X, 2, stats::sd), 1e-12))
+  list(coef = .berm_ridge(.berm_ends_basis(X, sc), y, ridge), scale = sc)
+}
+
+# continuation value at paths i under a fitted policy, exercise date `key`
+.berm_continuation <- function(policy, key, st, i) {
+  sc <- policy$scale[[key]]
+  B <- if (identical(policy$rule, "ends")) .berm_ends_basis(.berm_ends_state(st, i), sc) else .berm_basis(st$S[i], policy$K, sc)
+  as.numeric(B %*% policy$coef[[key]])
+}
 
 #' Bermudan payer swaption by Longstaff-Schwartz on LMM paths
 #'
@@ -34,7 +71,15 @@ lmm_fixed_leg <- function(e, b, deltas, m = 1L) {
 #' co-terminal swap over forwards e..b. All values are deflated by the
 #' simulated numeraire, so the continuation value is the conditional
 #' expectation of the deflated future cash flow. The regression uses
-#' in-the-money paths only, with basis (1, x, x^2, x^3), x = scaled (S - K).
+#' in-the-money paths only.
+#'
+#' Two rules are available. `"swap"` regresses on (1, x, x^2, x^3), x = scaled
+#' (S - K), so it sees the swap rate only. `"ends"` also sees the first and
+#' last remaining forward: a cubic in the swap rate plus both forwards with all
+#' squares and cross terms (11 coefficients). It helps when forwards are
+#' imperfectly correlated, because the swap rate is then not a sufficient state.
+#' A date with too few in-the-money paths (10 for `"swap"`, 22 for `"ends"`) gets
+#' a constant continuation value.
 #'
 #' The fitted exercise policy is returned, so it can be applied to fresh
 #' paths (an out-of-sample lower bound) or used for the Andersen-Broadie
@@ -47,13 +92,25 @@ lmm_fixed_leg <- function(e, b, deltas, m = 1L) {
 #' @param m fixed coupon every m float periods
 #' @param policy optional policy from an earlier call; if given, no regression
 #'   is done and the policy is applied as is
+#' @param rule exercise rule to fit, `"swap"` (default) or `"ends"`. A policy
+#'   keeps the rule it was fitted with
+#' @param ridge penalty of the `"ends"` regression on standardised variables.
+#'   Not used by `"swap"`
 #' @return list(price, se, exercise_share, policy)
 #' @export
-price_bermudan_lsm <- function(sim, ex_idx, b, K, m = 1L, policy = NULL) {
+price_bermudan_lsm <- function(sim, ex_idx, b, K, m = 1L, policy = NULL,
+                               rule = c("swap", "ends"), ridge = 1e-4) {
+  chosen <- !missing(rule); rule <- match.arg(rule)
+  if (!is.numeric(ridge) || length(ridge) != 1L || !is.finite(ridge) || ridge < 0) stop("ridge must be one non-negative number")
   if (is.null(sim$snapshots)) stop("Bermudan pricing needs keep_snapshots = TRUE")
   ex_idx <- sort(as.integer(ex_idx))
   fit <- is.null(policy)
-  if (fit) policy <- list(ex_idx = ex_idx, b = b, K = K, m = m, coef = list(), scale = list())
+  if (fit) {
+    policy <- list(ex_idx = ex_idx, b = b, K = K, m = m, rule = rule, coef = list(), scale = list())
+  } else if (chosen && rule != (if (is.null(policy$rule)) "swap" else policy$rule)) {
+    stop("`rule` differs from the rule the policy was fitted with")
+  }
+  min_itm <- if (rule == "ends") 22L else 10L          # two paths per coefficient for "ends"
   n <- sim$n_paths
   cf <- rep(0, n)
   ex_time <- rep(NA_integer_, n)
@@ -65,15 +122,12 @@ price_bermudan_lsm <- function(sim, ex_idx, b, K, m = 1L, policy = NULL) {
       exercise <- itm
     } else {
       if (fit) {
-        if (length(itm) > 10) {
-          sc <- max(stats::sd(st$S[itm]), 1e-12)
-          policy$coef[[key]] <- qr.solve(.berm_basis(st$S[itm], K, sc), cf[itm])
-          policy$scale[[key]] <- sc
-        } else {
-          policy$coef[[key]] <- c(mean(cf), 0, 0, 0); policy$scale[[key]] <- 1
-        }
+        f <- if (length(itm) > min_itm) .berm_fit(rule, st, itm, cf[itm], K, ridge)
+        else if (rule == "swap") list(coef = c(mean(cf), 0, 0, 0), scale = 1)
+        else list(coef = c(mean(cf), rep(0, 10)), scale = list(mean = rep(0, 3), sd = rep(1, 3)))
+        policy$coef[[key]] <- f$coef; policy$scale[[key]] <- f$scale
       }
-      cont <- as.numeric(.berm_basis(st$S[itm], K, policy$scale[[key]]) %*% policy$coef[[key]])
+      cont <- .berm_continuation(policy, key, st, itm)
       exercise <- itm[st$ex[itm] > cont]
     }
     cf[exercise] <- st$ex[exercise]
@@ -152,7 +206,7 @@ bermudan_upper_bound_ab <- function(sim_outer, policy, lower, n_outer = 200L, n_
       Q <- if (k < length(ex)) policy_value_inner(p, e, TRUE, seed * 1e6 + p * 100 + k) else 0
       exercise_now <- if (k == length(ex)) Z > 0 else {
         key <- as.character(e)
-        Z > 0 && Z > as.numeric(.berm_basis(st$S, K, policy$scale[[key]]) %*% policy$coef[[key]])
+        Z > 0 && Z > .berm_continuation(policy, key, st, 1L)
       }
       L <- if (exercise_now) Z else Q
       # martingale increment: L_k - L_{k-1}, minus the drift when the policy stopped at k-1

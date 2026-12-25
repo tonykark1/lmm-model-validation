@@ -4,7 +4,16 @@
 \alias{price_bermudan_lsm}
 \title{Bermudan payer swaption by Longstaff-Schwartz on LMM paths}
 \usage{
-price_bermudan_lsm(sim, ex_idx, b, K, m = 1L, policy = NULL)
+price_bermudan_lsm(
+  sim,
+  ex_idx,
+  b,
+  K,
+  m = 1L,
+  policy = NULL,
+  rule = c("swap", "ends"),
+  ridge = 1e-04
+)
 }
 \arguments{
 \item{sim}{output of lmm_simulate(keep_snapshots = TRUE)}
@@ -19,6 +28,12 @@ price_bermudan_lsm(sim, ex_idx, b, K, m = 1L, policy = NULL)
 
 \item{policy}{optional policy from an earlier call; if given, no regression
 is done and the policy is applied as is}
+
+\item{rule}{exercise rule to fit, `"swap"` (default) or `"ends"`. A policy
+keeps the rule it was fitted with}
+
+\item{ridge}{penalty of the `"ends"` regression on standardised variables.
+Not used by `"swap"`}
 }
 \value{
 list(price, se, exercise_share, policy)
@@ -28,9 +43,17 @@ Exercise is allowed at the fixing dates T_fix[e], e in `ex_idx`, into the
 co-terminal swap over forwards e..b. All values are deflated by the
 simulated numeraire, so the continuation value is the conditional
 expectation of the deflated future cash flow. The regression uses
-in-the-money paths only, with basis (1, x, x^2, x^3), x = scaled (S - K).
+in-the-money paths only.
 }
 \details{
+Two rules are available. `"swap"` regresses on (1, x, x^2, x^3), x = scaled
+(S - K), so it sees the swap rate only. `"ends"` also sees the first and
+last remaining forward: a cubic in the swap rate plus both forwards with all
+squares and cross terms (11 coefficients). It helps when forwards are
+imperfectly correlated, because the swap rate is then not a sufficient state.
+A date with too few in-the-money paths (10 for `"swap"`, 22 for `"ends"`) gets
+a constant continuation value.
+
 The fitted exercise policy is returned, so it can be applied to fresh
 paths (an out-of-sample lower bound) or used for the Andersen-Broadie
 upper bound (bermudan_upper_bound_ab).
