@@ -1,6 +1,6 @@
 # rates-lmm in one page
 
-An R package that builds euro rate curves, calibrates a LIBOR market model (LMM) to caps and swaptions, prices European and Bermudan swaptions, and checks every result with an automated validation suite. A Hull-White one-factor model serves as the benchmark. The work is framed as a model-validation exercise: find what is wrong, prove it, fix it, and measure the model against independent benchmarks and real data.
+An R package that builds euro rate curves, calibrates a LIBOR market model (LMM) to illustrative cap and swaption quotes, and prices European and Bermudan swaptions. It compares its Hull-White one-factor (HW1F) benchmark against QuantLib for one matched fixture and backtests risk on ECB curves. CI runs R CMD check and test coverage. The research studies have separate run commands.
 
 Methods used: interest-rate modelling (multi-curve bootstrap, LMM, HW1F, cap stripping), Monte Carlo design and error control, backtesting statistics (Kupiec, Christoffersen, Basel zones, Acerbi-Szekely, Berkowitz, FZ0 with Diebold-Mariano), R package engineering (testthat, R CMD check, reproducible Quarto report).
 
@@ -12,11 +12,13 @@ Consolidating ten coursework snapshots turned up eight defects. The worst: the L
 
 ![Drift check: the corrected drift passes, the original fails](figures/04_drift_check.png)
 
-## 2. Two models fitted to the same market disagree on the Bermudan by 20 bp
+## 2. Two models fitted to synthetic European targets differ by 20 bp on a Bermudan
 
-Hull-White 1F and the LMM were both calibrated to the same co-terminal European swaptions. The largest is worth 112 bp in both, and the four agree within 4.5 bp. On the 5y Bermudan they still differ: 170 bp (HW1F) against 150 bp (LMM). The Europeans do not pin down the trade-off between mean reversion and forward correlation, so most of these 20 bp are model risk. Estimating the LMM correlation from ECB data moves its price by only 3.7 bp. The LMM price is bracketed by a lower and an upper bound 1.5 bp apart (Andersen-Broadie duality gap).
+The base LMM supplies the synthetic co-terminal European swaption vol targets for both models. The resulting European prices agree within 4.5 bp, with the largest worth 112 bp in both. On the illustrative 5-year Bermudan, HW1F prices at 170 bp and the LMM at 150 bp. Across ECB-estimated correlation structures with the fixture curve and European targets held fixed, the LMM Bermudan prices span 3.7 bp. The reported Andersen–Broadie upper bound and the independently priced lower bound are about 1.5 bp apart.
 
 ![HW1F vs LMM Bermudan](figures/07_cross_model_bermudan.png)
+
+Run `Rscript validation/run_studies.R cross_model 8` to rerun the comparison with eight workers. The nested upper-bound simulation seeds depend on the worker count. The independent [QuantLib check](../validation/results/quantlib_crosscheck.csv) covers HW1F on the same fixture.
 
 ## 3. On 19 years of real ECB curves, Gaussian VaR is too thin. Fat tails fix most of it
 
